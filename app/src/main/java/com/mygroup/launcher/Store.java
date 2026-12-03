@@ -25,6 +25,7 @@ public class Store {
         String name;     // 화면에 보이는 이름 (바꿀 수 있음)
         String cat;      // 자동 분류 카테고리 (직접 만든 그룹은 null)
         boolean custom;  // 직접 만든 그룹인지
+        boolean ordered; // 앱 순서를 직접 정했는지 (아니면 가나다순)
         final List<String> apps = new ArrayList<>();
     }
 
@@ -54,6 +55,7 @@ public class Store {
                 g.name = o.getString("name");
                 g.cat = o.has("cat") ? o.getString("cat") : null;
                 g.custom = o.optBoolean("custom", false);
+                g.ordered = o.optBoolean("ordered", false);
                 JSONArray p = o.optJSONArray("apps");
                 if (p != null) {
                     for (int j = 0; j < p.length(); j++) g.apps.add(p.getString(j));
@@ -88,6 +90,7 @@ public class Store {
                 o.put("name", g.name);
                 if (g.cat != null) o.put("cat", g.cat);
                 o.put("custom", g.custom);
+                o.put("ordered", g.ordered);
                 o.put("apps", new JSONArray(g.apps));
                 a.put(o);
             }
@@ -128,8 +131,8 @@ public class Store {
     }
 
     void move(String pkg, Group to) {
-        for (Group g : groups) g.apps.remove(pkg);
-        to.apps.add(pkg);
+        for (Group g : groups) if (g != to) g.apps.remove(pkg);
+        if (!to.apps.contains(pkg)) to.apps.add(pkg);  // 이미 있으면 순서 그대로
     }
 
     /** 비어 있는 자동 그룹 정리 (직접 만든 그룹은 비어도 남김) */

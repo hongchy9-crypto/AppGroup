@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
 
     // 그룹 끌어서 옮기기
     private Store.Group dragGroup;
+    private AppInfo dragApp;
     private boolean dragMoved;
     private BaseAdapter groupAdapter;
 
@@ -169,7 +170,7 @@ public class MainActivity extends Activity {
         grid.setClipToPadding(false);
         grid.setPadding(0, dp(2), 0, dp(28));
         root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        grid.setOnDragListener((v, e) -> onGroupDrag(e));
+        grid.setOnDragListener((v, e) -> dragGroup != null ? onGroupDrag(e) : onAppDrag(e));
 
         // 여러 개 선택할 때 아래에 나타나는 막대
         actionBar = new LinearLayout(this);
@@ -366,7 +367,7 @@ public class MainActivity extends Activity {
             if (!fetching) status.setText(list.isEmpty()
                     ? "비어 있어요 · 다른 그룹의 앱을 길게 눌러 이곳으로 옮겨 보세요"
                     : selecting ? list.size() + "개 앱 · 눌러서 선택"
-                    : list.size() + "개 앱 · 길게 누르면 이동, 오른쪽 위 '선택'으로 여러 개 옮기기");
+                    : list.size() + "개 앱 · 길게 눌러 끌면 순서 변경, 그대로 떼면 메뉴");
         }
     }
 
@@ -376,7 +377,7 @@ public class MainActivity extends Activity {
             AppInfo a = apps.get(pkg);
             if (a != null) list.add(a);
         }
-        sortApps(list);
+        if (!g.ordered) sortApps(list);  // 직접 순서를 정한 그룹은 그 순서대로
         return list;
     }
 
@@ -484,7 +485,11 @@ public class MainActivity extends Activity {
             @Override public int getCount() { return list.size(); }
             @Override public Object getItem(int i) { return list.get(i); }
             @Override public long getItemId(int i) { return i; }
-            @Override public View getView(int i, View cv, ViewGroup parent) { return appTile(list.get(i)); }
+            @Override public View getView(int i, View cv, ViewGroup parent) {
+                View tile = appTile(list.get(i));
+                if (list.get(i) == dragApp) tile.setAlpha(0.35f);
+                return tile;
+            }
         };
         grid.setAdapter(appAdapter);
         grid.setOnItemClickListener((p, v, i, id) -> {
@@ -492,10 +497,62 @@ public class MainActivity extends Activity {
             else launch(list.get(i));
         });
         grid.setOnItemLongClickListener((p, v, i, id) -> {
-            if (selecting) toggle(list.get(i));
-            else appMenu(list.get(i));
+            AppInfo a = list.get(i);
+            if (selecting) {
+                toggle(a);
+            } else if (current != null && query.isEmpty()) {
+                // 그룹 안: 길게 눌러 끌면 순서 변경, 그대로 떼면 메뉴
+                dragApp = a;
+                dragMoved = false;
+                v.startDragAndDrop(ClipData.newPlainText("app", a.pkg),
+                        new View.DragShadowBuilder(v), a, 0);
+                appAdapter.notifyDataSetChanged();
+            } else {
+                appMenu(a);
+            }
             return true;
         });
+    }
+
+    private boolean onAppDrag(DragEvent e) {
+        if (dragApp == null) return false;
+        switch (e.getAction()) {
+            case DragEvent.ACTION_DRAG_LOCATION: {
+                int y = (int) e.getY();
+                int edge = dp(70);
+                if (y < edge) grid.smoothScrollBy(-dp(24), 60);
+                else if (y > grid.getHeight() - edge) grid.smoothScrollBy(dp(24), 60);
+                int pos = grid.pointToPosition((int) e.getX(), y);
+                int from = shownApps.indexOf(dragApp);
+                if (pos != AdapterView.INVALID_POSITION && from >= 0 && pos != from) {
+                    shownApps.remove(from);
+                    shownApps.add(pos, dragApp);
+                    dragMoved = true;
+                    appAdapter.notifyDataSetChanged();
+                }
+                return true;
+            }
+            case DragEvent.ACTION_DRAG_ENDED: {
+                AppInfo a = dragApp;
+                boolean moved = dragMoved;
+                dragApp = null;
+                dragMoved = false;
+                if (moved && current != null) {
+                    List<String> order = new ArrayList<>();
+                    for (AppInfo x : shownApps) order.add(x.pkg);
+                    for (String pkg : current.apps) if (!order.contains(pkg)) order.add(pkg);
+                    current.apps.clear();
+                    current.apps.addAll(order);
+                    current.ordered = true;
+                    st.save();
+                }
+                render();
+                if (!moved) appMenu(a);
+                return true;
+            }
+            default:
+                return true;
+        }
     }
 
     private View appTile(AppInfo a) {
@@ -623,7 +680,7 @@ public class MainActivity extends Activity {
     }
 
     private void groupMenu(Store.Group g) {
-        String[] items = {"이름 바꾸기", "몇 번째로 옮기기", "앞으로 옮기기", "뒤로 옮기기", "그룹 삭제"};
+        String[] items = {"이름 바꾸기", "몇 번째로 옮기기", "앞으로 옮기기", "뒤로 옮기기", "그룹 삭제", "안의 앱을 가나다순으로"};
         new AlertDialog.Builder(this).setTitle(g.name).setItems(items, (d, w) -> {
             int idx = st.groups.indexOf(g);
             if (w == 0) {
@@ -641,8 +698,13 @@ public class MainActivity extends Activity {
                     st.save();
                     render();
                 }
-            } else {
+            } else if (w == 4) {
                 deleteGroup(g);
+            } else {
+                g.ordered = false;
+                st.save();
+                render();
+                toast("'" + g.name + "' 안의 앱을 가나다순으로 정렬했어요");
             }
         }).show();
     }
