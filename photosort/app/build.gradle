@@ -12,6 +12,12 @@ android {
         targetSdk 34
         versionCode 1
         versionName '1.0'
+        // 요즘 휴대폰(안드로이드 11 이상)은 거의 모두 arm64 → 설치 파일 크기를 크게 줄임
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    packaging {
+        jniLibs { useLegacyPackaging true }   // ML Kit 부품을 압축해서 담기
     }
 
     // 앱 그룹과 같은 서명키 사용 (저장소 맨 위 app/release.p12, 암호는 GitHub Secrets)
