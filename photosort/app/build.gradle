@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.mygroup.photosort'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.mygroup.photosort'
+        minSdk 30          // 휴지통 기능(MediaStore 휴지통)이 안드로이드 11부터 있음
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // 앱 그룹과 같은 서명키 사용 (저장소 맨 위 app/release.p12, 암호는 GitHub Secrets)
+    signingConfigs {
+        release {
+            def pw = System.getenv('APP_KEY_PASSWORD') ?: ''
+            storeFile file("${rootDir}/../app/release.p12")
+            storeType 'pkcs12'
+            storePassword pw
+            keyAlias 'appgroup'
+            keyPassword pw
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // 구글 ML Kit: 휴대폰 안에서 사진 속 얼굴과 사물(하늘, 나무, 꽃 …)을 알아봄. 인터넷 전송 없음
+    implementation 'com.google.mlkit:image-labeling:17.0.9'
+    implementation 'com.google.mlkit:face-detection:16.1.7'
+}

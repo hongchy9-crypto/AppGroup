@@ -3,6 +3,9 @@ name: 앱 설치파일(APK) 만들기
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'photosort/**'
+      - '.github/workflows/photosort.yml'
   workflow_dispatch:
 
 permissions:

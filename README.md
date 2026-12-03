@@ -12,3 +12,18 @@
 ## 설치 파일 받기
 `main` 브랜치에 올라가면 GitHub Actions가 자동으로 APK를 만들어
 Releases의 **latest**에 `AppGroup.apk`로 올립니다.
+
+---
+
+# 사진 정리 (`photosort/`)
+
+갤러리 사진을 나눠 보여 주고, 필요 없는 것을 골라 휴지통으로 옮기는 안드로이드 앱 (안드로이드 11 이상).
+
+- **캡처 화면**: 스크린샷 폴더/파일
+- **다운로드·받은 이미지**: 카메라 폴더(DCIM) 밖의 이미지 (다운로드, 카카오톡 등) · 폴더별로 거르기
+- **내가 찍은 사진**(DCIM): 구글 ML Kit로 휴대폰 안에서 분석 → **사람 / 자연·풍경 / 그 밖의 내 사진**
+- 사진 눌러 고르기, 길게 눌러 크게 보기, 전체 선택 → **휴지통으로** (30일 안에 앱의 '휴지통'에서 되살리기)
+- 분석 결과는 기억해 두어 다음 실행부터 빠름
+
+설치 파일: https://github.com/hongchy9-crypto/AppGroup/releases/download/photosort-latest/PhotoSort.apk
+(`photosort/` 아래가 바뀌면 `.github/workflows/photosort.yml`이 따로 빌드함. 서명키는 앱 그룹과 같음)
