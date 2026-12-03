@@ -47,21 +47,7 @@ public class Store {
 
     private void load() {
         try {
-            JSONArray a = new JSONArray(sp.getString("groups", "[]"));
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                Group g = new Group();
-                g.id = o.optString("id", UUID.randomUUID().toString());
-                g.name = o.getString("name");
-                g.cat = o.has("cat") ? o.getString("cat") : null;
-                g.custom = o.optBoolean("custom", false);
-                g.ordered = o.optBoolean("ordered", false);
-                JSONArray p = o.optJSONArray("apps");
-                if (p != null) {
-                    for (int j = 0; j < p.length(); j++) g.apps.add(p.getString(j));
-                }
-                groups.add(g);
-            }
+            groups.addAll(parseGroups(new JSONArray(sp.getString("groups", "[]"))));
             readSet("pinned", pinned);
             readSet("blocked", blocked);
             JSONObject c = new JSONObject(sp.getString("cat", "{}"));
@@ -76,6 +62,88 @@ public class Store {
         classified = sp.getBoolean("classified", false);
     }
 
+    private static List<Group> parseGroups(JSONArray a) throws JSONException {
+        List<Group> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            Group g = new Group();
+            g.id = o.optString("id", UUID.randomUUID().toString());
+            g.name = o.getString("name");
+            g.cat = o.has("cat") ? o.getString("cat") : null;
+            g.custom = o.optBoolean("custom", false);
+            g.ordered = o.optBoolean("ordered", false);
+            JSONArray p = o.optJSONArray("apps");
+            if (p != null) {
+                for (int j = 0; j < p.length(); j++) g.apps.add(p.getString(j));
+            }
+            out.add(g);
+        }
+        return out;
+    }
+
+    private JSONArray groupsJson() throws JSONException {
+        JSONArray a = new JSONArray();
+        for (Group g : groups) {
+            JSONObject o = new JSONObject();
+            o.put("id", g.id);
+            o.put("name", g.name);
+            if (g.cat != null) o.put("cat", g.cat);
+            o.put("custom", g.custom);
+            o.put("ordered", g.ordered);
+            o.put("apps", new JSONArray(g.apps));
+            a.put(o);
+        }
+        return a;
+    }
+
+    /** 백업 파일 내용 */
+    String toBackup() throws JSONException {
+        JSONObject r = new JSONObject();
+        r.put("app", "AppGroup");
+        r.put("version", 1);
+        r.put("groups", groupsJson());
+        r.put("pinned", new JSONArray(pinned));
+        r.put("blocked", new JSONArray(blocked));
+        r.put("cat", new JSONObject(catCache));
+        return r.toString(2);
+    }
+
+    /** 백업 파일 불러오기. 형식이 맞지 않으면 false (기존 설정은 그대로) */
+    boolean fromBackup(String text) {
+        try {
+            JSONObject r = new JSONObject(text);
+            if (!"AppGroup".equals(r.optString("app"))) return false;
+            List<Group> gs = parseGroups(r.getJSONArray("groups"));
+            Set<String> pin = new HashSet<>(), blk = new HashSet<>();
+            JSONArray a = r.optJSONArray("pinned");
+            if (a != null) for (int i = 0; i < a.length(); i++) pin.add(a.getString(i));
+            a = r.optJSONArray("blocked");
+            if (a != null) for (int i = 0; i < a.length(); i++) blk.add(a.getString(i));
+            Map<String, String> cats = new HashMap<>();
+            JSONObject c = r.optJSONObject("cat");
+            if (c != null) {
+                Iterator<String> it = c.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    cats.put(k, c.getString(k));
+                }
+            }
+            groups.clear();
+            groups.addAll(gs);
+            pinned.clear();
+            pinned.addAll(pin);
+            blocked.clear();
+            blocked.addAll(blk);
+            catCache.clear();
+            catCache.putAll(cats);
+            classified = true;
+            save();
+            return true;
+        } catch (JSONException e) {
+            return false;
+        }
+    }
+
     private void readSet(String key, Set<String> s) throws JSONException {
         JSONArray a = new JSONArray(sp.getString(key, "[]"));
         for (int i = 0; i < a.length(); i++) s.add(a.getString(i));
@@ -83,17 +151,7 @@ public class Store {
 
     void save() {
         try {
-            JSONArray a = new JSONArray();
-            for (Group g : groups) {
-                JSONObject o = new JSONObject();
-                o.put("id", g.id);
-                o.put("name", g.name);
-                if (g.cat != null) o.put("cat", g.cat);
-                o.put("custom", g.custom);
-                o.put("ordered", g.ordered);
-                o.put("apps", new JSONArray(g.apps));
-                a.put(o);
-            }
+            JSONArray a = groupsJson();
             sp.edit()
                     .putString("groups", a.toString())
                     .putString("pinned", new JSONArray(pinned).toString())

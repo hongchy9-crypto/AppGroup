@@ -35,6 +35,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -710,7 +714,8 @@ public class MainActivity extends Activity {
     // ---------- 편집 메뉴 ----------
 
     private void showMainMenu() {
-        String[] items = {"새 그룹 만들기", "그룹을 앱 많은 순으로 정렬", "플레이스토어 기준으로 처음부터 다시 정리"};
+        String[] items = {"새 그룹 만들기", "그룹을 앱 많은 순으로 정렬", "플레이스토어 기준으로 처음부터 다시 정리",
+                "그룹 설정 백업 (파일로 저장)", "백업 불러오기"};
         new AlertDialog.Builder(this).setItems(items, (d, w) -> {
             if (w == 0) {
                 askText("새 그룹 이름", "", name -> {
@@ -723,6 +728,17 @@ public class MainActivity extends Activity {
                 st.sortByCount();
                 st.save();
                 render();
+            } else if (w == 3) {
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("application/json");
+                i.putExtra(Intent.EXTRA_TITLE, "앱그룹_백업.json");
+                startActivityForResult(i, REQ_EXPORT);
+            } else if (w == 4) {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                startActivityForResult(i, REQ_IMPORT);
             } else {
                 new AlertDialog.Builder(this)
                         .setTitle("처음부터 다시 정리할까요?")
@@ -740,6 +756,41 @@ public class MainActivity extends Activity {
                         .show();
             }
         }).show();
+    }
+
+    private static final int REQ_EXPORT = 1, REQ_IMPORT = 2;
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (req == REQ_EXPORT) {
+            try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                os.write(st.toBackup().getBytes(StandardCharsets.UTF_8));
+                toast("백업을 저장했어요 (그룹 " + st.groups.size() + "개)");
+            } catch (Exception e) {
+                toast("백업 저장에 실패했어요");
+            }
+        } else if (req == REQ_IMPORT) {
+            try (InputStream is = getContentResolver().openInputStream(uri)) {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+                String text = new String(bo.toByteArray(), StandardCharsets.UTF_8);
+                if (st.fromBackup(text)) {
+                    current = null;
+                    if (loaded) sync();
+                    render();
+                    toast("백업을 불러왔어요 (그룹 " + st.groups.size() + "개)");
+                } else {
+                    toast("앱 그룹 백업 파일이 아니에요");
+                }
+            } catch (Exception e) {
+                toast("백업 파일을 읽지 못했어요");
+            }
+        }
     }
 
     private void groupMenu(Store.Group g) {
