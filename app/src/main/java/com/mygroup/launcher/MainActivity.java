@@ -327,11 +327,8 @@ public class MainActivity extends Activity {
     private void render() {
         if (current != null && !st.groups.contains(current)) current = null;
         boolean searching = query.length() > 0;
-        boolean showingApps = searching || current != null;
-        if (!showingApps && selecting) {
-            selecting = false;
-            selected.clear();
-        }
+        // 선택 중에는 검색창이 비어도 선택을 유지 (전체 앱 화면으로 보여 줌)
+        boolean showingApps = searching || current != null || selecting;
         back.setVisibility(showingApps ? View.VISIBLE : View.GONE);
         selectBtn.setVisibility(showingApps && loaded ? View.VISIBLE : View.GONE);
         selectBtn.setText(selecting ? "전체 선택" : "선택");
@@ -350,6 +347,12 @@ public class MainActivity extends Activity {
             if (!fetching) status.setText(res.isEmpty() ? "찾는 앱이 없어요"
                     : selecting ? res.size() + "개 찾음 · 눌러서 선택 (검색어를 바꿔도 선택은 유지돼요)"
                     : res.size() + "개 찾음 · 누르면 실행, 오른쪽 위 '선택'으로 여러 개 옮기기");
+        } else if (current == null && selecting) {
+            title.setText("전체 앱");
+            List<AppInfo> all = new ArrayList<>(apps.values());
+            sortApps(all);
+            showApps(all);
+            if (!fetching) status.setText("전체 " + all.size() + "개 · 눌러서 선택하거나 검색어를 입력해 찾아보세요");
         } else if (current == null) {
             title.setText("내 앱 그룹");
             showGroups();
