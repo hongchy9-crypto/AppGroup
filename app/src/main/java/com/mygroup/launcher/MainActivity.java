@@ -39,9 +39,11 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -59,7 +61,7 @@ public class MainActivity extends Activity {
     }
 
     private static final int BG = 0xFFF3F1EC, INK = 0xFF1C1B19, SUB = 0xFF6E6A64,
-            CARD = 0xFFFFFFFF, FIELD = 0xFFE6E2DA;
+            CARD = 0xFFFFFFFF, FIELD = 0xFFE6E2DA, ACCENT = 0xFF2F5BEA, SEL_BG = 0xFFDCE4FD;
 
     private Store st;
     private PackageManager pm;
@@ -67,6 +69,14 @@ public class MainActivity extends Activity {
     private Store.Group current;   // 열려 있는 그룹 (null이면 그룹 목록)
     private String query = "";
     private boolean loaded, fetching;
+
+    // 여러 개 선택
+    private boolean selecting;
+    private final Set<String> selected = new HashSet<>();
+    private List<AppInfo> shownApps = new ArrayList<>();
+    private BaseAdapter appAdapter;
+    private TextView selectBtn, actionCount;
+    private LinearLayout actionBar;
 
     // 그룹 끌어서 옮기기
     private Store.Group dragGroup;
@@ -113,6 +123,18 @@ public class MainActivity extends Activity {
         menu.setOnClickListener(v -> showMainMenu());
         bar.addView(back);
         bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        selectBtn = label("선택", 15, ACCENT, true);
+        selectBtn.setPadding(dp(12), dp(8), dp(4), dp(8));
+        selectBtn.setOnClickListener(v -> {
+            if (!selecting) {
+                selecting = true;
+                selected.clear();
+                render();
+            } else {
+                toggleAllShown();
+            }
+        });
+        bar.addView(selectBtn);
         bar.addView(menu);
         root.addView(bar);
 
@@ -149,6 +171,31 @@ public class MainActivity extends Activity {
         root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         grid.setOnDragListener((v, e) -> onGroupDrag(e));
 
+        // 여러 개 선택할 때 아래에 나타나는 막대
+        actionBar = new LinearLayout(this);
+        actionBar.setGravity(Gravity.CENTER_VERTICAL);
+        actionBar.setBackground(round(INK, 18));
+        actionBar.setPadding(dp(18), dp(10), dp(10), dp(10));
+        actionCount = label("", 15, 0xFFFFFFFF, true);
+        actionBar.addView(actionCount, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView cancel = label("취소", 15, 0xFFCFCBC4, true);
+        cancel.setPadding(dp(12), dp(10), dp(12), dp(10));
+        cancel.setOnClickListener(v -> exitSelect());
+        actionBar.addView(cancel);
+        TextView moveBtn = label("그룹으로 옮기기", 15, 0xFFFFFFFF, true);
+        moveBtn.setBackground(round(ACCENT, 12));
+        moveBtn.setPadding(dp(14), dp(10), dp(14), dp(10));
+        moveBtn.setOnClickListener(v -> {
+            if (selected.isEmpty()) toast("옮길 앱을 먼저 골라 주세요");
+            else pickGroup(selectedApps());
+        });
+        actionBar.addView(moveBtn);
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        alp.bottomMargin = dp(12);
+        actionBar.setVisibility(View.GONE);
+        root.addView(actionBar, alp);
+
         setContentView(root);
         render();
     }
@@ -161,12 +208,14 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (query.length() > 0 || current != null) goBack();
+        if (selecting || query.length() > 0 || current != null) goBack();
         else super.onBackPressed();
     }
 
     private void goBack() {
-        if (query.length() > 0) {
+        if (selecting) {
+            exitSelect();
+        } else if (query.length() > 0) {
             search.setText("");
         } else {
             current = null;
@@ -278,7 +327,16 @@ public class MainActivity extends Activity {
     private void render() {
         if (current != null && !st.groups.contains(current)) current = null;
         boolean searching = query.length() > 0;
-        back.setVisibility(searching || current != null ? View.VISIBLE : View.GONE);
+        boolean showingApps = searching || current != null;
+        if (!showingApps && selecting) {
+            selecting = false;
+            selected.clear();
+        }
+        back.setVisibility(showingApps ? View.VISIBLE : View.GONE);
+        selectBtn.setVisibility(showingApps && loaded ? View.VISIBLE : View.GONE);
+        selectBtn.setText(selecting ? "전체 선택" : "선택");
+        actionBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        actionCount.setText(selected.size() + "개 선택됨");
 
         if (searching) {
             title.setText("검색");
@@ -289,7 +347,9 @@ public class MainActivity extends Activity {
             }
             sortApps(res);
             showApps(res);
-            if (!fetching) status.setText(res.isEmpty() ? "찾는 앱이 없어요" : res.size() + "개 찾음 · 누르면 실행");
+            if (!fetching) status.setText(res.isEmpty() ? "찾는 앱이 없어요"
+                    : selecting ? res.size() + "개 찾음 · 눌러서 선택 (검색어를 바꿔도 선택은 유지돼요)"
+                    : res.size() + "개 찾음 · 누르면 실행, 오른쪽 위 '선택'으로 여러 개 옮기기");
         } else if (current == null) {
             title.setText("내 앱 그룹");
             showGroups();
@@ -302,7 +362,8 @@ public class MainActivity extends Activity {
             showApps(list);
             if (!fetching) status.setText(list.isEmpty()
                     ? "비어 있어요 · 다른 그룹의 앱을 길게 눌러 이곳으로 옮겨 보세요"
-                    : list.size() + "개 앱 · 앱을 길게 누르면 다른 그룹으로 이동");
+                    : selecting ? list.size() + "개 앱 · 눌러서 선택"
+                    : list.size() + "개 앱 · 길게 누르면 이동, 오른쪽 위 '선택'으로 여러 개 옮기기");
         }
     }
 
@@ -414,16 +475,22 @@ public class MainActivity extends Activity {
     }
 
     private void showApps(final List<AppInfo> list) {
+        shownApps = list;
         grid.setNumColumns(4);
-        grid.setAdapter(new BaseAdapter() {
+        appAdapter = new BaseAdapter() {
             @Override public int getCount() { return list.size(); }
             @Override public Object getItem(int i) { return list.get(i); }
             @Override public long getItemId(int i) { return i; }
             @Override public View getView(int i, View cv, ViewGroup parent) { return appTile(list.get(i)); }
+        };
+        grid.setAdapter(appAdapter);
+        grid.setOnItemClickListener((p, v, i, id) -> {
+            if (selecting) toggle(list.get(i));
+            else launch(list.get(i));
         });
-        grid.setOnItemClickListener((p, v, i, id) -> launch(list.get(i)));
         grid.setOnItemLongClickListener((p, v, i, id) -> {
-            appMenu(list.get(i));
+            if (selecting) toggle(list.get(i));
+            else appMenu(list.get(i));
             return true;
         });
     }
@@ -433,16 +500,74 @@ public class MainActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER_HORIZONTAL);
         c.setPadding(dp(2), dp(6), dp(2), dp(6));
+
+        FrameLayout wrap = new FrameLayout(this);
         ImageView iv = new ImageView(this);
         iv.setImageDrawable(copy(a.icon));
-        c.addView(iv, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        wrap.addView(iv, new FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER));
+        if (selecting) {
+            boolean on = selected.contains(a.pkg);
+            if (on) c.setBackground(round(SEL_BG, 16));
+            TextView badge = label(on ? "✓" : "", 12, 0xFFFFFFFF, true);
+            badge.setGravity(Gravity.CENTER);
+            GradientDrawable b = new GradientDrawable();
+            b.setShape(GradientDrawable.OVAL);
+            if (on) {
+                b.setColor(ACCENT);
+            } else {
+                b.setColor(0xDDFFFFFF);
+                b.setStroke(dp(2), SUB);
+            }
+            badge.setBackground(b);
+            wrap.addView(badge, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END));
+        }
+        c.addView(wrap, new LinearLayout.LayoutParams(dp(60), dp(60)));
+
         TextView t = label(a.label, 12, INK, false);
         t.setGravity(Gravity.CENTER_HORIZONTAL);
         t.setMaxLines(2);
         t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setPadding(0, dp(6), 0, 0);
+        t.setPadding(0, dp(4), 0, 0);
         c.addView(t);
         return c;
+    }
+
+    // ---------- 여러 개 선택 ----------
+
+    private void toggle(AppInfo a) {
+        if (!selected.remove(a.pkg)) selected.add(a.pkg);
+        refreshSelection();
+    }
+
+    private void toggleAllShown() {
+        boolean all = !shownApps.isEmpty();
+        for (AppInfo a : shownApps) if (!selected.contains(a.pkg)) all = false;
+        for (AppInfo a : shownApps) {
+            if (all) selected.remove(a.pkg);
+            else selected.add(a.pkg);
+        }
+        refreshSelection();
+    }
+
+    private void refreshSelection() {
+        actionCount.setText(selected.size() + "개 선택됨");
+        if (appAdapter != null) appAdapter.notifyDataSetChanged();
+    }
+
+    private void exitSelect() {
+        selecting = false;
+        selected.clear();
+        render();
+    }
+
+    private List<AppInfo> selectedApps() {
+        List<AppInfo> list = new ArrayList<>();
+        for (String pkg : selected) {
+            AppInfo a = apps.get(pkg);
+            if (a != null) list.add(a);
+        }
+        sortApps(list);
+        return list;
     }
 
     private void launch(AppInfo a) {
@@ -564,11 +689,16 @@ public class MainActivity extends Activity {
     }
 
     private void appMenu(AppInfo a) {
-        String[] items = {"다른 그룹으로 옮기기", "플레이스토어에서 보기", "앱 정보 (삭제·권한)"};
+        String[] items = {"다른 그룹으로 옮기기", "여러 개 선택하기", "플레이스토어에서 보기", "앱 정보 (삭제·권한)"};
         new AlertDialog.Builder(this).setTitle(a.label).setItems(items, (d, w) -> {
             if (w == 0) {
-                pickGroup(a);
+                pickGroup(Collections.singletonList(a));
             } else if (w == 1) {
+                selecting = true;
+                selected.clear();
+                selected.add(a.pkg);
+                render();
+            } else if (w == 2) {
                 openPlay(a.pkg);
             } else {
                 try {
@@ -581,27 +711,36 @@ public class MainActivity extends Activity {
         }).show();
     }
 
-    private void pickGroup(AppInfo a) {
+    private void pickGroup(List<AppInfo> list) {
         final List<Store.Group> gs = new ArrayList<>(st.groups);
         String[] names = new String[gs.size() + 1];
         for (int i = 0; i < gs.size(); i++) names[i] = gs.get(i).name;
         names[gs.size()] = "＋ 새 그룹 만들어서 옮기기";
-        new AlertDialog.Builder(this).setTitle("'" + a.label + "' 옮길 그룹").setItems(names, (d, w) -> {
+        String heading = list.size() == 1
+                ? "'" + list.get(0).label + "' 옮길 그룹"
+                : list.size() + "개 앱을 옮길 그룹";
+        new AlertDialog.Builder(this).setTitle(heading).setItems(names, (d, w) -> {
             if (w == gs.size()) {
-                askText("새 그룹 이름", "", name -> moveManually(a, st.addCustom(name)));
+                askText("새 그룹 이름", "", name -> moveManually(list, st.addCustom(name)));
             } else {
-                moveManually(a, gs.get(w));
+                moveManually(list, gs.get(w));
             }
         }).show();
     }
 
-    private void moveManually(AppInfo a, Store.Group to) {
-        st.move(a.pkg, to);
-        st.pinned.add(a.pkg);
+    private void moveManually(List<AppInfo> list, Store.Group to) {
+        for (AppInfo a : list) {
+            st.move(a.pkg, to);
+            st.pinned.add(a.pkg);
+        }
         st.cleanup();
         st.save();
+        selecting = false;
+        selected.clear();
         render();
-        toast("'" + a.label + "' → " + to.name);
+        toast(list.size() == 1
+                ? "'" + list.get(0).label + "' → " + to.name
+                : list.size() + "개 앱 → " + to.name);
     }
 
     private void openPlay(String pkg) {
