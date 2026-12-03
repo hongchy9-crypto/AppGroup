@@ -10,17 +10,19 @@ android {
         applicationId 'com.mygroup.launcher'
         minSdk 26
         targetSdk 34
-        versionCode 10
-        versionName '1.9'
+        versionCode 11
+        versionName '2.0'
     }
 
-    // 개인용 앱이라 서명키를 저장소에 함께 둡니다. (업데이트 설치 시 같은 키가 필요)
+    // 서명키 파일은 강한 암호로 잠겨 있고, 암호는 GitHub Secrets(APP_KEY_PASSWORD)에만 있음
     signingConfigs {
         release {
-            storeFile file('release.jks')
-            storePassword 'appgroup123'
+            def pw = System.getenv('APP_KEY_PASSWORD') ?: ''
+            storeFile file('release.p12')
+            storeType 'pkcs12'
+            storePassword pw
             keyAlias 'appgroup'
-            keyPassword 'appgroup123'
+            keyPassword pw
         }
     }
 

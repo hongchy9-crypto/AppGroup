@@ -23,7 +23,17 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: 암호 확인
+        env:
+          APP_KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
+        run: |
+          if [ -z "$APP_KEY_PASSWORD" ]; then
+            echo "::error::GitHub Secrets에 APP_KEY_PASSWORD가 없습니다"; exit 1
+          fi
+
       - name: 빌드
+        env:
+          APP_KEY_PASSWORD: ${{ secrets.APP_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
       - name: 휴대폰에서 받을 수 있게 올리기
