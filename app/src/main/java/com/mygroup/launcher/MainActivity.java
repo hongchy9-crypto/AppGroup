@@ -816,9 +816,32 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** 메뉴 맨 위: 아이콘 + 앱 이름 + 지금 들어 있는 그룹 */
+    private View appTitle(AppInfo a) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(24), dp(20), dp(24), dp(8));
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(copy(a.icon));
+        row.addView(iv, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(14), 0, 0, 0);
+        TextView name = label(a.label, 18, INK, true);
+        name.setSingleLine();
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(name);
+        Store.Group g = st.groupOf(a.pkg);
+        TextView where = label("현재 그룹: " + (g == null ? "없음" : g.name), 14, ACCENT, true);
+        where.setPadding(0, dp(2), 0, 0);
+        texts.addView(where);
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return row;
+    }
+
     private void appMenu(AppInfo a) {
         String[] items = {"다른 그룹으로 옮기기", "여러 개 선택하기", "플레이스토어에서 보기", "앱 정보 (삭제·권한)"};
-        new AlertDialog.Builder(this).setTitle(a.label).setItems(items, (d, w) -> {
+        new AlertDialog.Builder(this).setCustomTitle(appTitle(a)).setItems(items, (d, w) -> {
             if (w == 0) {
                 pickGroup(Collections.singletonList(a));
             } else if (w == 1) {
@@ -842,7 +865,10 @@ public class MainActivity extends Activity {
     private void pickGroup(List<AppInfo> list) {
         final List<Store.Group> gs = new ArrayList<>(st.groups);
         String[] names = new String[gs.size() + 1];
-        for (int i = 0; i < gs.size(); i++) names[i] = gs.get(i).name;
+        Store.Group now = list.size() == 1 ? st.groupOf(list.get(0).pkg) : null;
+        for (int i = 0; i < gs.size(); i++) {
+            names[i] = gs.get(i).name + (gs.get(i) == now ? "  (현재 그룹)" : "");
+        }
         names[gs.size()] = "＋ 새 그룹 만들어서 옮기기";
         String heading = list.size() == 1
                 ? "'" + list.get(0).label + "' 옮길 그룹"
