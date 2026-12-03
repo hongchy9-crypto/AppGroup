@@ -145,7 +145,10 @@ public class MainActivity extends Activity {
     private final Set<Long> selected = new HashSet<>();
     private final List<Photo> shown = new ArrayList<>();
     private GridAdapter adapter;
-    private TextView gridTitle, selectAllBtn, actionBtn;
+    private TextView gridTitle, selectAllBtn, actionBtn, rangeBtn, hintView;
+    // 범위 선택: '범위 선택'을 켠 뒤 처음 누른 사진 ~ 다음에 누른 사진 사이를 모두 고름
+    private boolean rangeMode;
+    private long rangeStartId = -1;
     private LinearLayout chipRow, kindRow;
 
     // ───────────────────────── 시작 ─────────────────────────
@@ -657,6 +660,17 @@ public class MainActivity extends Activity {
         gridTitle.setSingleLine(true);
         gridTitle.setEllipsize(TextUtils.TruncateAt.END);
         bar.addView(gridTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        rangeMode = false;
+        rangeStartId = -1;
+        rangeBtn = text("범위 선택", 14, 0xFF2F80ED, true);
+        rangeBtn.setPadding(dp(12), dp(7), dp(12), dp(7));
+        rangeBtn.setOnClickListener(v -> {
+            rangeMode = !rangeMode;
+            rangeStartId = -1;
+            adapter.notifyDataSetChanged();
+            updateBars();
+        });
+        bar.addView(rangeBtn);
         selectAllBtn = text("전체 선택", 14, 0xFF2F80ED, true);
         selectAllBtn.setPadding(dp(10), dp(8), dp(6), dp(8));
         selectAllBtn.setOnClickListener(v -> toggleSelectAll());
@@ -667,6 +681,8 @@ public class MainActivity extends Activity {
                 ? "눌러서 고르기 · 길게 누른 채 끌면 여러 장 · 길게 눌렀다 떼면 크게 보기"
                 : "눌러서 고르기 · 길게 누른 채 끌면 여러 장 · 길게 눌렀다 떼면 크게 보기", 13, SUB, false);
         hint.setPadding(dp(18), 0, dp(18), dp(6));
+        hintView = hint;
+        defaultHint = hint.getText().toString();
         root.addView(hint);
 
         // 폴더별로 거르기 (캡처, 받은 이미지)
@@ -702,6 +718,10 @@ public class MainActivity extends Activity {
         grid.setAdapter(adapter);
         grid.setOnItemClickListener((parent, view, pos, id) -> {
             Photo p = shown.get(pos);
+            if (rangeMode) {
+                rangeTap(pos);
+                return;
+            }
             if (!selected.remove(p.id)) selected.add(p.id);
             adapter.notifyDataSetChanged();
             updateBars();
@@ -885,6 +905,7 @@ public class MainActivity extends Activity {
             kindFilter = kind;
             folder = null;
             selected.clear();
+            cancelRange();
             updateGrid();
         });
         return c;
@@ -900,6 +921,7 @@ public class MainActivity extends Activity {
         c.setOnClickListener(v -> {
             folder = key;
             selected.clear();
+            cancelRange();
             updateGrid();
         });
         return c;
@@ -910,13 +932,57 @@ public class MainActivity extends Activity {
         int n = selected.size();
         boolean all = n > 0 && n == shown.size();
         selectAllBtn.setText(all ? "선택 해제" : "전체 선택");
+        if (rangeBtn != null) {
+            rangeBtn.setText(rangeMode ? "범위 취소" : "범위 선택");
+            rangeBtn.setTextColor(rangeMode ? Color.WHITE : 0xFF2F80ED);
+            rangeBtn.setBackground(rangeMode ? round(0xFF2F80ED, 16) : null);
+        }
+        if (hintView != null) {
+            if (!rangeMode) {
+                hintView.setText(defaultHint);
+                hintView.setTextColor(SUB);
+            } else {
+                hintView.setText(rangeStartId < 0
+                        ? "① 범위의 첫 사진을 누르세요"
+                        : "② 범위의 마지막 사진을 누르세요 → 사이의 사진이 모두 골라져요");
+                hintView.setTextColor(0xFF2F80ED);
+            }
+        }
         if (mode == TRASH) actionBtn.setText(n == 0 ? "사진을 고르세요" : n + "장 되살리기 / 영구 삭제");
         else actionBtn.setText(n == 0 ? "지울 사진을 고르세요" : n + "장 지우기");
         actionBtn.setEnabled(n > 0);
         actionBtn.setAlpha(n > 0 ? 1f : 0.45f);
     }
 
+    private String defaultHint = "";
+
+    /** 범위 선택 중 사진을 눌렀을 때: 첫 번째는 시작, 두 번째는 끝 → 사이를 모두 고름 */
+    private void rangeTap(int pos) {
+        int start = -1;
+        if (rangeStartId >= 0)
+            for (int i = 0; i < shown.size(); i++) if (shown.get(i).id == rangeStartId) start = i;
+        if (start < 0) {
+            rangeStartId = shown.get(pos).id;
+            selected.add(rangeStartId);
+        } else {
+            int a = Math.min(start, pos), b = Math.max(start, pos);
+            for (int i = a; i <= b; i++) selected.add(shown.get(i).id);
+            rangeMode = false;
+            rangeStartId = -1;
+            Toast.makeText(this, (b - a + 1) + "장을 한꺼번에 골랐어요 (모두 " + selected.size() + "장)",
+                    Toast.LENGTH_SHORT).show();
+        }
+        adapter.notifyDataSetChanged();
+        updateBars();
+    }
+
+    private void cancelRange() {
+        rangeMode = false;
+        rangeStartId = -1;
+    }
+
     private void toggleSelectAll() {
+        cancelRange();
         if (!selected.isEmpty() && selected.size() == shown.size()) selected.clear();
         else for (Photo p : shown) selected.add(p.id);
         adapter.notifyDataSetChanged();
@@ -943,15 +1009,22 @@ public class MainActivity extends Activity {
         public View getView(int pos, View cv, ViewGroup parent) {
             Tile t = cv instanceof Tile ? (Tile) cv : new Tile();
             Photo p = shown.get(pos);
-            t.bind(p, selected.contains(p.id));
+            t.bind(p, selected.contains(p.id), rangeMode && p.id == rangeStartId);
             return t;
         }
+    }
+
+    private GradientDrawable startFrame() {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Color.TRANSPARENT);
+        g.setStroke(dp(3), 0xFF2F80ED);
+        return g;
     }
 
     /** 정사각형 사진 칸 */
     private class Tile extends FrameLayout {
         final ImageView img;
-        final TextView check, label;
+        final TextView check, label, startBadge;
         final View dim;
         long boundId = -1;
 
@@ -973,6 +1046,12 @@ public class MainActivity extends Activity {
             LayoutParams lp = new LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
             lp.setMargins(0, dp(5), dp(5), 0);
             addView(check, lp);
+            startBadge = text("시작", 11, Color.WHITE, true);
+            startBadge.setBackground(round(0xFF2F80ED, 8));
+            startBadge.setPadding(dp(6), dp(2), dp(6), dp(2));
+            LayoutParams bl = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+            bl.setMargins(dp(5), 0, 0, dp(5));
+            addView(startBadge, bl);
         }
 
         @Override
@@ -980,8 +1059,10 @@ public class MainActivity extends Activity {
             super.onMeasure(w, w);
         }
 
-        void bind(Photo p, boolean sel) {
+        void bind(Photo p, boolean sel, boolean isStart) {
             dim.setVisibility(sel ? VISIBLE : GONE);
+            startBadge.setVisibility(isStart ? VISIBLE : GONE);
+            setForeground(isStart ? startFrame() : null);
             GradientDrawable g = new GradientDrawable();
             g.setShape(GradientDrawable.OVAL);
             g.setColor(sel ? (mode == TRASH ? OK_GREEN : DANGER) : 0x33000000);
