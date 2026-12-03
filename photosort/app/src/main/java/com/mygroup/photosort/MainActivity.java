@@ -30,9 +30,12 @@ import android.util.LruCache;
 import android.util.Size;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.GridView;
@@ -478,6 +481,10 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         if (destroyed || !loaded) return;
+        if (dragging) {           // 끌어서 고르는 중에는 목록을 바꾸지 않음
+            refreshAfterDrag = true;
+            return;
+        }
         if (mode == HOME) showHome();
         else updateGrid();
     }
@@ -491,6 +498,8 @@ public class MainActivity extends Activity {
 
     private void showHome() {
         mode = HOME;
+        dragging = false;
+        gridView = null;
         folder = null;
         selected.clear();
         adapter = null;
@@ -567,7 +576,7 @@ public class MainActivity extends Activity {
         col.addView(section("되살리기"));
         col.addView(card(TRASH, count, bytes));
 
-        TextView foot = text("사진을 눌러 고르고, 길게 누르면 크게 볼 수 있어요.\n지운 사진은 휴지통에 30일 동안 남아 있어요.",
+        TextView foot = text("사진을 눌러 고르고, 길게 누른 채 끌면 여러 장을 한 번에 고를 수 있어요.\n길게 눌렀다 그대로 떼면 크게 보기.\n지운 사진은 휴지통에 30일 동안 남아 있어요.",
                 13, SUB, false);
         foot.setPadding(dp(4), dp(18), dp(4), 0);
         col.addView(foot);
@@ -655,8 +664,8 @@ public class MainActivity extends Activity {
         root.addView(bar);
 
         TextView hint = text(cat == TRASH
-                ? "사진을 눌러 고르세요 · 길게 누르면 크게 보기"
-                : "지울 사진을 눌러 고르세요 · 길게 누르면 크게 보기", 13, SUB, false);
+                ? "눌러서 고르기 · 길게 누른 채 끌면 여러 장 · 길게 눌렀다 떼면 크게 보기"
+                : "눌러서 고르기 · 길게 누른 채 끌면 여러 장 · 길게 눌렀다 떼면 크게 보기", 13, SUB, false);
         hint.setPadding(dp(18), 0, dp(18), dp(6));
         root.addView(hint);
 
@@ -681,6 +690,8 @@ public class MainActivity extends Activity {
         }
 
         GridView grid = new GridView(this);
+        gridView = grid;
+        dragging = false;
         grid.setNumColumns(4);
         grid.setHorizontalSpacing(dp(2));
         grid.setVerticalSpacing(dp(2));
@@ -695,9 +706,35 @@ public class MainActivity extends Activity {
             adapter.notifyDataSetChanged();
             updateBars();
         });
+        // 길게 누르기: 그대로 떼면 크게 보기, 끌면 지나간 사진을 한꺼번에 고르기
         grid.setOnItemLongClickListener((parent, view, pos, id) -> {
-            preview(shown.get(pos));
+            dragging = true;
+            dragMoved = false;
+            dragStart = dragLast = pos;
+            dragBase = new HashSet<>(selected);
+            dragTarget = !selected.contains(shown.get(pos).id);
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            if (grid.getParent() != null) grid.getParent().requestDisallowInterceptTouchEvent(true);
             return true;
+        });
+        grid.setOnTouchListener((v, e) -> {
+            if (!dragging) return false;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_MOVE:
+                    dragX = e.getX();
+                    dragY = e.getY();
+                    dragTo();
+                    startAutoScroll();
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    endDrag(e, true);
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                    endDrag(e, false);
+                    return true;
+                default:
+                    return true;
+            }
         });
         root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
 
@@ -708,6 +745,84 @@ public class MainActivity extends Activity {
 
         setContentView(root);
         updateGrid();
+    }
+
+    // ───── 끌어서 여러 장 고르기 ─────
+    private GridView gridView;
+    private boolean dragging, dragMoved, dragTarget, refreshAfterDrag, autoScrolling;
+    private int dragStart, dragLast;
+    private float dragX, dragY;
+    private Set<Long> dragBase = new HashSet<>();
+
+    private void dragTo() {
+        if (!dragging || gridView == null) return;
+        int h = gridView.getHeight(), w = gridView.getWidth();
+        int x = (int) Math.max(0, Math.min(w - 1, dragX));
+        int y = (int) Math.max(0, Math.min(h - 1, dragY));
+        int pos = gridView.pointToPosition(x, y);
+        if (pos == AdapterView.INVALID_POSITION || pos == dragLast || pos >= shown.size()) return;
+        dragLast = pos;
+        if (pos != dragStart) dragMoved = true;
+        if (!dragMoved) return;
+        // 처음 누른 칸부터 지금 칸까지: 처음 칸이 안 골라져 있었으면 모두 고르고, 골라져 있었으면 모두 풀기
+        selected.clear();
+        selected.addAll(dragBase);
+        int a = Math.min(dragStart, pos), b = Math.max(dragStart, pos);
+        for (int i = a; i <= b; i++) {
+            long id = shown.get(i).id;
+            if (dragTarget) selected.add(id);
+            else selected.remove(id);
+        }
+        adapter.notifyDataSetChanged();
+        updateBars();
+    }
+
+    private final Runnable autoScroll = new Runnable() {
+        @Override
+        public void run() {
+            if (!dragging || gridView == null) {
+                autoScrolling = false;
+                return;
+            }
+            int h = gridView.getHeight(), edge = dp(64);
+            int dy = 0;
+            if (dragY < edge) dy = -(int) Math.min(dp(28), (edge - dragY) / 3 + dp(2));
+            else if (dragY > h - edge) dy = (int) Math.min(dp(28), (dragY - (h - edge)) / 3 + dp(2));
+            if (dy == 0) {
+                autoScrolling = false;
+                return;
+            }
+            gridView.scrollListBy(dy);
+            dragTo();
+            ui.postDelayed(this, 16);
+        }
+    };
+
+    private void startAutoScroll() {
+        if (autoScrolling || gridView == null) return;
+        int h = gridView.getHeight(), edge = dp(64);
+        if (dragY < edge || dragY > h - edge) {
+            autoScrolling = true;
+            ui.post(autoScroll);
+        }
+    }
+
+    private void endDrag(MotionEvent e, boolean released) {
+        boolean moved = dragMoved;
+        int start = dragStart;
+        dragging = false;
+        autoScrolling = false;
+        ui.removeCallbacks(autoScroll);
+        // 그리드의 눌림 상태 풀어 주기
+        MotionEvent c = MotionEvent.obtain(e);
+        c.setAction(MotionEvent.ACTION_CANCEL);
+        gridView.onTouchEvent(c);
+        c.recycle();
+        if (released && !moved && start >= 0 && start < shown.size()) preview(shown.get(start));
+        if (refreshAfterDrag) {
+            refreshAfterDrag = false;
+            refresh();
+        }
     }
 
     private void updateGrid() {
