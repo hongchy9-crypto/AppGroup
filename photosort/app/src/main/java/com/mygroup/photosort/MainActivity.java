@@ -18,6 +18,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.os.StatFs;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -99,7 +101,7 @@ public class MainActivity extends Activity {
     private static final int BG = 0xFFF3F1EC, INK = 0xFF1C1B19, SUB = 0xFF6E6A64, CARD = 0xFFFFFFFF,
             CHIP = 0xFFE6E2DA, DANGER = 0xFFE5484D, OK_GREEN = 0xFF2E9E5B;
 
-    private static final int REQ_PERM = 1, REQ_TRASH = 7, REQ_RESTORE = 8, REQ_DELETE = 9;
+    private static final int REQ_PERM = 1, REQ_TRASH = 7, REQ_RESTORE = 8, REQ_DELETE = 9, REQ_EMPTY = 10;
 
     // ML Kit 이름표 (영어) → 분류
     private static final Set<String> PEOPLE_LABELS = new HashSet<>(Arrays.asList(
@@ -311,6 +313,11 @@ public class MainActivity extends Activity {
                 toAnalyze = fp;
                 analyzed = 0;
                 refresh();
+                if (afterLoad != null) {
+                    Runnable r = afterLoad;
+                    afterLoad = null;
+                    r.run();
+                }
             });
             if (fp > 0) analyze(list, gen);
             ui.post(() -> {
@@ -545,8 +552,14 @@ public class MainActivity extends Activity {
             else if (!scanning) status += " · 분류 완료";
         }
         TextView st = text(status, 14, SUB, false);
-        st.setPadding(0, dp(4), 0, dp(8));
+        st.setPadding(0, dp(4), 0, 0);
         col.addView(st);
+        long free = freeSpace();
+        if (free > 0) {
+            TextView fs = text("휴대폰 남은 공간 " + Formatter.formatShortFileSize(this, free), 14, SUB, false);
+            fs.setPadding(0, dp(2), 0, dp(8));
+            col.addView(fs);
+        }
 
         if (pending > 0 && toAnalyze > 0) {
             ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -578,6 +591,11 @@ public class MainActivity extends Activity {
         col.addView(card(MINE, count, bytes));
         col.addView(section("되살리기"));
         col.addView(card(TRASH, count, bytes));
+        if (!trashed.isEmpty()) {
+            TextView empty = button("휴지통 비우기 · " + Formatter.formatShortFileSize(this, bytes[TRASH]) + " 확보",
+                    DANGER, v -> confirmEmptyTrash());
+            col.addView(empty, new LinearLayout.LayoutParams(-1, dp(52)));
+        }
 
         TextView foot = text("사진을 눌러 고르고, 길게 누른 채 끌면 여러 장을 한 번에 고를 수 있어요.\n길게 눌렀다 그대로 떼면 크게 보기.\n지운 사진은 휴지통에 30일 동안 남아 있어요.",
                 13, SUB, false);
@@ -1164,11 +1182,86 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private Runnable afterLoad;
+
+    /** 휴대폰 남은 공간 (사진이 있는 내부 저장소) */
+    private long freeSpace() {
+        try {
+            return new StatFs(Environment.getDataDirectory().getPath()).getAvailableBytes();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    private void confirmEmptyTrash() {
+        int n = trashed.size();
+        long bytes = 0;
+        for (Photo p : trashed) bytes += p.size;
+        new AlertDialog.Builder(this)
+                .setTitle("휴지통을 비울까요?")
+                .setMessage("휴지통의 " + n + "장(" + Formatter.formatShortFileSize(this, bytes)
+                        + ")을 영구 삭제해요. 되살릴 수 없어요.")
+                .setPositiveButton("비우기", (d, w) -> emptyTrash())
+                .setNegativeButton("취소", null)
+                .show();
+    }
+
+    private final Set<Long> emptyIds = new HashSet<>();
+
+    private void emptyTrash() {
+        emptyIds.clear();
+        List<Uri> uris = new ArrayList<>();
+        for (Photo p : trashed) {
+            if (uris.size() >= 2000) break;   // 한 번에 너무 많으면 안드로이드가 거절할 수 있음
+            uris.add(p.uri);
+            emptyIds.add(p.id);
+        }
+        if (uris.isEmpty()) return;
+        try {
+            PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), uris);
+            freeBefore = freeSpace();
+            startIntentSenderForResult(pi.getIntentSender(), REQ_EMPTY, null, 0, 0, 0);
+        } catch (IntentSender.SendIntentException | RuntimeException e) {
+            Toast.makeText(this, "비우지 못했어요: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private long freeBefore = -1;
+
+    /** 지운 뒤 다시 읽어서: 정말 사라졌는지, 공간이 얼마나 늘었는지 알려 줌 */
+    private void reportDeletion(Set<Long> ids, long before) {
+        afterLoad = () -> {
+            int left = 0;
+            for (Photo p : photos) if (ids.contains(p.id)) left++;
+            for (Photo p : trashed) if (ids.contains(p.id)) left++;
+            int done = ids.size() - left;
+            long after = freeSpace();
+            StringBuilder m = new StringBuilder();
+            m.append(done).append("장을 영구 삭제했어요.");
+            if (before > 0 && after > 0) {
+                long gained = after - before;
+                m.append("\n\n늘어난 공간: ")
+                        .append(gained > 0 ? Formatter.formatShortFileSize(this, gained) : "0 (아직 반영 안 됨)")
+                        .append("\n휴대폰 남은 공간: ").append(Formatter.formatShortFileSize(this, after));
+            }
+            if (left > 0)
+                m.append("\n\n").append(left).append("장은 지워지지 않고 남아 있어요. 다시 시도해 주세요.");
+            if (before > 0 && after > 0 && after - before <= 0 && done > 0)
+                m.append("\n\n갤러리 앱(예: 삼성 갤러리)에 따로 휴지통이 있으면 그곳도 비워야 공간이 늘어날 수 있어요.");
+            new AlertDialog.Builder(this)
+                    .setTitle("지우기 결과")
+                    .setMessage(m.toString())
+                    .setPositiveButton("확인", null)
+                    .show();
+        };
+    }
+
     private void deleteSelectedForever() {
         List<Uri> uris = selectedUris();
         if (uris.isEmpty()) return;
         try {
             PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), uris);
+            freeBefore = freeSpace();
             startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE, null, 0, 0, 0);
         } catch (IntentSender.SendIntentException | RuntimeException e) {
             Toast.makeText(this, "지우지 못했어요: " + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -1190,8 +1283,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req != REQ_TRASH && req != REQ_RESTORE && req != REQ_DELETE) return;
+        if (req != REQ_TRASH && req != REQ_RESTORE && req != REQ_DELETE && req != REQ_EMPTY) return;
         if (res != RESULT_OK) return;
+        if (req == REQ_EMPTY) {
+            // 홈 화면은 새로 그릴 때 선택을 비우므로, 비울 목록은 따로 기억해 둔 것을 씀
+            selected.clear();
+            selected.addAll(emptyIds);
+            req = REQ_DELETE;
+        }
         int n = selected.size();
         // 화면에서 바로 반영하고, 갤러리 내용은 다시 읽기
         if (req == REQ_TRASH) {
@@ -1208,7 +1307,7 @@ public class MainActivity extends Activity {
             gone.clear();
             for (Photo p : trashed) if (selected.contains(p.id)) gone.add(p);
             trashed.removeAll(gone);
-            Toast.makeText(this, n + "장을 영구 삭제했어요", Toast.LENGTH_SHORT).show();
+            reportDeletion(new HashSet<>(selected), freeBefore);
         } else {
             List<Photo> back = new ArrayList<>();
             for (Photo p : trashed) if (selected.contains(p.id)) back.add(p);
