@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
     // 여러 개 선택
     private boolean selecting;
     private final Set<String> selected = new HashSet<>();
-    private List<AppInfo> shownApps = new ArrayList<>();
+    private final List<AppInfo> shownApps = new ArrayList<>();
     private BaseAdapter appAdapter;
     private TextView selectBtn, actionCount;
     private LinearLayout actionBar;
@@ -84,7 +84,6 @@ public class MainActivity extends Activity {
 
     // 화면별 스크롤 위치 기억
     private String viewKey = "";
-    private final Map<String, int[]> scroll = new HashMap<>();
     private boolean dragMoved;
     private boolean dragTraveled;     // 손가락을 어느 정도 움직였는지
     private float dragStartX, dragStartY;
@@ -92,7 +91,8 @@ public class MainActivity extends Activity {
 
     private TextView title, back, status;
     private EditText search;
-    private GridView grid;
+    private GridView grid;                 // 지금 보이는 목록
+    private GridView groupGrid, appGrid;   // 그룹 목록 / 앱 목록 (따로 두어 스크롤 위치 유지)
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService loadExec = Executors.newSingleThreadExecutor();
@@ -168,15 +168,14 @@ public class MainActivity extends Activity {
         status.setPadding(dp(4), dp(10), dp(4), dp(8));
         root.addView(status);
 
-        grid = new GridView(this);
-        grid.setVerticalSpacing(dp(12));
-        grid.setHorizontalSpacing(dp(12));
-        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
-        grid.setClipToPadding(false);
-        grid.setPadding(0, dp(2), 0, dp(28));
-        root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        grid.setOnDragListener((v, e) -> dragGroup != null ? onGroupDrag(e) : onAppDrag(e));
+        groupGrid = makeGrid(2);
+        appGrid = makeGrid(4);
+        groupGrid.setOnDragListener((v, e) -> onGroupDrag(e));
+        appGrid.setOnDragListener((v, e) -> onAppDrag(e));
+        appGrid.setVisibility(View.GONE);
+        root.addView(groupGrid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(appGrid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        grid = groupGrid;
 
         // 여러 개 선택할 때 아래에 나타나는 막대
         actionBar = new LinearLayout(this);
@@ -391,8 +390,27 @@ public class MainActivity extends Activity {
         Collections.sort(list, (x, y) -> collator.compare(x.label, y.label));
     }
 
+    private GridView makeGrid(int columns) {
+        GridView g = new GridView(this);
+        g.setNumColumns(columns);
+        g.setVerticalSpacing(dp(12));
+        g.setHorizontalSpacing(dp(12));
+        g.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        g.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        g.setClipToPadding(false);
+        g.setPadding(0, dp(2), 0, dp(28));
+        return g;
+    }
+
     private void showGroups() {
-        grid.setNumColumns(2);
+        grid = groupGrid;
+        appGrid.setVisibility(View.GONE);
+        groupGrid.setVisibility(View.VISIBLE);
+        viewKey = "groups";
+        if (groupAdapter != null) {
+            groupAdapter.notifyDataSetChanged();  // 다시 그리기만 하므로 스크롤 위치 그대로
+            return;
+        }
         groupAdapter = new BaseAdapter() {
             @Override public int getCount() { return st.groups.size(); }
             @Override public Object getItem(int i) { return st.groups.get(i); }
@@ -404,13 +422,13 @@ public class MainActivity extends Activity {
                 return card;
             }
         };
-        setGridAdapter("groups", groupAdapter);
-        grid.setOnItemClickListener((p, v, i, id) -> {
+        groupGrid.setAdapter(groupAdapter);
+        groupGrid.setOnItemClickListener((p, v, i, id) -> {
             current = st.groups.get(i);
             render();
         });
         // 길게 누르면 끌기 시작. 움직이지 않고 놓으면 편집 메뉴
-        grid.setOnItemLongClickListener((p, v, i, id) -> {
+        groupGrid.setOnItemLongClickListener((p, v, i, id) -> {
             Store.Group g = st.groups.get(i);
             dragGroup = g;
             dragMoved = false;
@@ -491,57 +509,49 @@ public class MainActivity extends Activity {
     }
 
     private void showApps(final List<AppInfo> list, String key) {
-        shownApps = list;
-        grid.setNumColumns(4);
-        appAdapter = new BaseAdapter() {
-            @Override public int getCount() { return list.size(); }
-            @Override public Object getItem(int i) { return list.get(i); }
-            @Override public long getItemId(int i) { return i; }
-            @Override public View getView(int i, View cv, ViewGroup parent) {
-                View tile = appTile(list.get(i));
-                if (list.get(i) == dragApp) tile.setAlpha(0.35f);
-                return tile;
-            }
-        };
-        setGridAdapter(key, appAdapter);
-        grid.setOnItemClickListener((p, v, i, id) -> {
-            if (selecting) toggle(list.get(i));
-            else launch(list.get(i));
-        });
-        grid.setOnItemLongClickListener((p, v, i, id) -> {
-            AppInfo a = list.get(i);
-            if (selecting) {
-                toggle(a);
-            } else if (current != null && query.isEmpty()) {
-                // 그룹 안: 길게 눌러 끌면 순서 변경, 그대로 떼면 메뉴
-                dragApp = a;
-                dragMoved = false;
-                v.startDragAndDrop(ClipData.newPlainText("app", a.pkg),
-                        new View.DragShadowBuilder(v), a, 0);
-                appAdapter.notifyDataSetChanged();
-            } else {
-                appMenu(a);
-            }
-            return true;
-        });
-    }
-
-    /**
-     * 화면을 바꾸기 전에 지금 스크롤 위치를 저장하고,
-     * 그룹 목록으로 돌아오거나 같은 화면을 다시 그릴 때는 그 위치로 되돌린다.
-     */
-    private void setGridAdapter(String key, BaseAdapter adapter) {
-        if (!viewKey.isEmpty() && grid.getChildCount() > 0) {
-            View first = grid.getChildAt(0);
-            scroll.put(viewKey, new int[]{grid.getFirstVisiblePosition(),
-                    first.getTop() - grid.getPaddingTop()});
-        }
-        boolean restore = key.equals(viewKey) || key.equals("groups");
+        grid = appGrid;
+        groupGrid.setVisibility(View.GONE);
+        appGrid.setVisibility(View.VISIBLE);
+        boolean sameView = key.equals(viewKey);
         viewKey = key;
-        grid.setAdapter(adapter);
-        int[] pos = scroll.get(key);
-        if (restore && pos != null && pos[0] < adapter.getCount()) {
-            grid.setSelectionFromTop(pos[0], pos[1]);
+        shownApps.clear();
+        shownApps.addAll(list);
+        if (appAdapter == null) {
+            appAdapter = new BaseAdapter() {
+                @Override public int getCount() { return shownApps.size(); }
+                @Override public Object getItem(int i) { return shownApps.get(i); }
+                @Override public long getItemId(int i) { return i; }
+                @Override public View getView(int i, View cv, ViewGroup parent) {
+                    AppInfo a = shownApps.get(i);
+                    View tile = appTile(a);
+                    if (a == dragApp) tile.setAlpha(0.35f);
+                    return tile;
+                }
+            };
+            appGrid.setAdapter(appAdapter);
+            appGrid.setOnItemClickListener((p, v, i, id) -> {
+                if (selecting) toggle(shownApps.get(i));
+                else launch(shownApps.get(i));
+            });
+            appGrid.setOnItemLongClickListener((p, v, i, id) -> {
+                AppInfo a = shownApps.get(i);
+                if (selecting) {
+                    toggle(a);
+                } else if (current != null && query.isEmpty()) {
+                    // 그룹 안: 길게 눌러 끌면 순서 변경, 그대로 떼면 메뉴
+                    dragApp = a;
+                    dragMoved = false;
+                    v.startDragAndDrop(ClipData.newPlainText("app", a.pkg),
+                            new View.DragShadowBuilder(v), a, 0);
+                    appAdapter.notifyDataSetChanged();
+                } else {
+                    appMenu(a);
+                }
+                return true;
+            });
+        } else {
+            appAdapter.notifyDataSetChanged();
+            if (!sameView) appGrid.setSelection(0);  // 다른 그룹/검색으로 바뀌면 맨 위부터
         }
     }
 
@@ -549,7 +559,7 @@ public class MainActivity extends Activity {
         if (Math.hypot(e.getX() - dragStartX, e.getY() - dragStartY) > dp(24)) dragTraveled = true;
     }
 
-    /** 손가락 아래 칸 번호. 마지막 앱 뒤의 빈 곳이면 '맨 끝'으로 본다 */
+    /** 손가락 아래 칸 번호. 마지막 항목 뒤의 빈 곳이면 '맨 끝'으로 본다 */
     private int dropPosition(DragEvent e, int count) {
         int x = (int) e.getX(), y = (int) e.getY();
         int pos = grid.pointToPosition(x, y);
