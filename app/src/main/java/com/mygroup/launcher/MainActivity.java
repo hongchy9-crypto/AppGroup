@@ -86,6 +86,8 @@ public class MainActivity extends Activity {
     private String viewKey = "";
     private final Map<String, int[]> scroll = new HashMap<>();
     private boolean dragMoved;
+    private boolean dragTraveled;     // 손가락을 어느 정도 움직였는지
+    private float dragStartX, dragStartY;
     private BaseAdapter groupAdapter;
 
     private TextView title, back, status;
@@ -422,12 +424,18 @@ public class MainActivity extends Activity {
     private boolean onGroupDrag(DragEvent e) {
         if (dragGroup == null) return false;
         switch (e.getAction()) {
+            case DragEvent.ACTION_DRAG_STARTED:
+                dragStartX = e.getX();
+                dragStartY = e.getY();
+                dragTraveled = false;
+                return true;
             case DragEvent.ACTION_DRAG_LOCATION: {
                 int y = (int) e.getY();
                 int edge = dp(70);
                 if (y < edge) grid.smoothScrollBy(-dp(24), 60);
                 else if (y > grid.getHeight() - edge) grid.smoothScrollBy(dp(24), 60);
-                int pos = grid.pointToPosition((int) e.getX(), y);
+                trackTravel(e);
+                int pos = dropPosition(e, st.groups.size());
                 int from = st.groups.indexOf(dragGroup);
                 if (pos != AdapterView.INVALID_POSITION && from >= 0 && pos != from) {
                     st.groups.remove(from);
@@ -444,7 +452,7 @@ public class MainActivity extends Activity {
                 dragMoved = false;
                 if (moved) st.save();
                 render();
-                if (!moved) groupMenu(g);
+                if (!moved && !dragTraveled) groupMenu(g);
                 return true;
             }
             default:
@@ -537,15 +545,37 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void trackTravel(DragEvent e) {
+        if (Math.hypot(e.getX() - dragStartX, e.getY() - dragStartY) > dp(24)) dragTraveled = true;
+    }
+
+    /** 손가락 아래 칸 번호. 마지막 앱 뒤의 빈 곳이면 '맨 끝'으로 본다 */
+    private int dropPosition(DragEvent e, int count) {
+        int x = (int) e.getX(), y = (int) e.getY();
+        int pos = grid.pointToPosition(x, y);
+        if (pos != AdapterView.INVALID_POSITION) return pos;
+        int n = grid.getChildCount();
+        if (n == 0 || grid.getLastVisiblePosition() != count - 1) return AdapterView.INVALID_POSITION;
+        View last = grid.getChildAt(n - 1);
+        boolean afterLast = y > last.getBottom() || (y >= last.getTop() && x > last.getRight());
+        return afterLast ? count - 1 : AdapterView.INVALID_POSITION;
+    }
+
     private boolean onAppDrag(DragEvent e) {
         if (dragApp == null) return false;
         switch (e.getAction()) {
+            case DragEvent.ACTION_DRAG_STARTED:
+                dragStartX = e.getX();
+                dragStartY = e.getY();
+                dragTraveled = false;
+                return true;
             case DragEvent.ACTION_DRAG_LOCATION: {
                 int y = (int) e.getY();
                 int edge = dp(70);
                 if (y < edge) grid.smoothScrollBy(-dp(24), 60);
                 else if (y > grid.getHeight() - edge) grid.smoothScrollBy(dp(24), 60);
-                int pos = grid.pointToPosition((int) e.getX(), y);
+                trackTravel(e);
+                int pos = dropPosition(e, shownApps.size());
                 int from = shownApps.indexOf(dragApp);
                 if (pos != AdapterView.INVALID_POSITION && from >= 0 && pos != from) {
                     shownApps.remove(from);
@@ -570,7 +600,7 @@ public class MainActivity extends Activity {
                     st.save();
                 }
                 render();
-                if (!moved) appMenu(a);
+                if (!moved && !dragTraveled) appMenu(a);
                 return true;
             }
             default:
