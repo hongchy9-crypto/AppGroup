@@ -2,6 +2,7 @@ package com.mygroup.launcher;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -20,9 +21,11 @@ import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
+import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -64,6 +67,11 @@ public class MainActivity extends Activity {
     private Store.Group current;   // 열려 있는 그룹 (null이면 그룹 목록)
     private String query = "";
     private boolean loaded, fetching;
+
+    // 그룹 끌어서 옮기기
+    private Store.Group dragGroup;
+    private boolean dragMoved;
+    private BaseAdapter groupAdapter;
 
     private TextView title, back, status;
     private EditText search;
@@ -139,6 +147,7 @@ public class MainActivity extends Activity {
         grid.setClipToPadding(false);
         grid.setPadding(0, dp(2), 0, dp(28));
         root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        grid.setOnDragListener((v, e) -> onGroupDrag(e));
 
         setContentView(root);
         render();
@@ -285,7 +294,7 @@ public class MainActivity extends Activity {
             title.setText("내 앱 그룹");
             showGroups();
             if (!fetching) status.setText(loaded
-                    ? st.groups.size() + "개 그룹 · 그룹을 길게 누르면 이름 변경/삭제"
+                    ? st.groups.size() + "개 그룹 · 길게 눌러 끌면 순서 변경, 그대로 떼면 편집"
                     : "앱 목록 불러오는 중…");
         } else {
             title.setText(current.name);
@@ -313,21 +322,65 @@ public class MainActivity extends Activity {
 
     private void showGroups() {
         grid.setNumColumns(2);
-        final List<Store.Group> gs = new ArrayList<>(st.groups);
-        grid.setAdapter(new BaseAdapter() {
-            @Override public int getCount() { return gs.size(); }
-            @Override public Object getItem(int i) { return gs.get(i); }
+        groupAdapter = new BaseAdapter() {
+            @Override public int getCount() { return st.groups.size(); }
+            @Override public Object getItem(int i) { return st.groups.get(i); }
             @Override public long getItemId(int i) { return i; }
-            @Override public View getView(int i, View cv, ViewGroup parent) { return groupCard(gs.get(i)); }
-        });
+            @Override public View getView(int i, View cv, ViewGroup parent) {
+                Store.Group g = st.groups.get(i);
+                View card = groupCard(g);
+                if (g == dragGroup) card.setAlpha(0.35f);
+                return card;
+            }
+        };
+        grid.setAdapter(groupAdapter);
         grid.setOnItemClickListener((p, v, i, id) -> {
-            current = gs.get(i);
+            current = st.groups.get(i);
             render();
         });
+        // 길게 누르면 끌기 시작. 움직이지 않고 놓으면 편집 메뉴
         grid.setOnItemLongClickListener((p, v, i, id) -> {
-            groupMenu(gs.get(i));
+            Store.Group g = st.groups.get(i);
+            dragGroup = g;
+            dragMoved = false;
+            v.startDragAndDrop(ClipData.newPlainText("group", g.name),
+                    new View.DragShadowBuilder(v), g, 0);
+            groupAdapter.notifyDataSetChanged();
             return true;
         });
+    }
+
+    private boolean onGroupDrag(DragEvent e) {
+        if (dragGroup == null) return false;
+        switch (e.getAction()) {
+            case DragEvent.ACTION_DRAG_LOCATION: {
+                int y = (int) e.getY();
+                int edge = dp(70);
+                if (y < edge) grid.smoothScrollBy(-dp(24), 60);
+                else if (y > grid.getHeight() - edge) grid.smoothScrollBy(dp(24), 60);
+                int pos = grid.pointToPosition((int) e.getX(), y);
+                int from = st.groups.indexOf(dragGroup);
+                if (pos != AdapterView.INVALID_POSITION && from >= 0 && pos != from) {
+                    st.groups.remove(from);
+                    st.groups.add(pos, dragGroup);
+                    dragMoved = true;
+                    groupAdapter.notifyDataSetChanged();
+                }
+                return true;
+            }
+            case DragEvent.ACTION_DRAG_ENDED: {
+                Store.Group g = dragGroup;
+                boolean moved = dragMoved;
+                dragGroup = null;
+                dragMoved = false;
+                if (moved) st.save();
+                render();
+                if (!moved) groupMenu(g);
+                return true;
+            }
+            default:
+                return true;
+        }
     }
 
     private View groupCard(Store.Group g) {
@@ -442,7 +495,7 @@ public class MainActivity extends Activity {
     }
 
     private void groupMenu(Store.Group g) {
-        String[] items = {"이름 바꾸기", "앞으로 옮기기", "뒤로 옮기기", "그룹 삭제"};
+        String[] items = {"이름 바꾸기", "몇 번째로 옮기기", "앞으로 옮기기", "뒤로 옮기기", "그룹 삭제"};
         new AlertDialog.Builder(this).setTitle(g.name).setItems(items, (d, w) -> {
             int idx = st.groups.indexOf(g);
             if (w == 0) {
@@ -451,8 +504,10 @@ public class MainActivity extends Activity {
                     st.save();
                     render();
                 });
-            } else if (w == 1 || w == 2) {
-                int to = w == 1 ? idx - 1 : idx + 1;
+            } else if (w == 1) {
+                pickPosition(g);
+            } else if (w == 2 || w == 3) {
+                int to = w == 2 ? idx - 1 : idx + 1;
                 if (idx >= 0 && to >= 0 && to < st.groups.size()) {
                     Collections.swap(st.groups, idx, to);
                     st.save();
@@ -461,6 +516,24 @@ public class MainActivity extends Activity {
             } else {
                 deleteGroup(g);
             }
+        }).show();
+    }
+
+    private void pickPosition(Store.Group g) {
+        int n = st.groups.size();
+        int now = st.groups.indexOf(g);
+        String[] spots = new String[n];
+        for (int i = 0; i < n; i++) {
+            spots[i] = (i + 1) + "번째" + (i == now ? "  (지금 위치)" : "  · " + st.groups.get(i).name + " 자리");
+        }
+        new AlertDialog.Builder(this).setTitle("'" + g.name + "' 몇 번째로?").setItems(spots, (d, w) -> {
+            int from = st.groups.indexOf(g);
+            if (from < 0 || w == from) return;
+            st.groups.remove(from);
+            st.groups.add(w, g);
+            st.save();
+            render();
+            toast("'" + g.name + "' → " + (w + 1) + "번째");
         }).show();
     }
 
