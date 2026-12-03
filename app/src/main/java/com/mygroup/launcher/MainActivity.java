@@ -81,6 +81,10 @@ public class MainActivity extends Activity {
     // 그룹 끌어서 옮기기
     private Store.Group dragGroup;
     private AppInfo dragApp;
+
+    // 화면별 스크롤 위치 기억
+    private String viewKey = "";
+    private final Map<String, int[]> scroll = new HashMap<>();
     private boolean dragMoved;
     private BaseAdapter groupAdapter;
 
@@ -344,7 +348,7 @@ public class MainActivity extends Activity {
                 if (a.label.toLowerCase(Locale.ROOT).contains(q)) res.add(a);
             }
             sortApps(res);
-            showApps(res);
+            showApps(res, "search");
             if (!fetching) status.setText(res.isEmpty() ? "찾는 앱이 없어요"
                     : selecting ? res.size() + "개 찾음 · 눌러서 선택 (검색어를 바꿔도 선택은 유지돼요)"
                     : res.size() + "개 찾음 · 누르면 실행, 오른쪽 위 '선택'으로 여러 개 옮기기");
@@ -352,7 +356,7 @@ public class MainActivity extends Activity {
             title.setText("전체 앱");
             List<AppInfo> all = new ArrayList<>(apps.values());
             sortApps(all);
-            showApps(all);
+            showApps(all, "all");
             if (!fetching) status.setText("전체 " + all.size() + "개 · 눌러서 선택하거나 검색어를 입력해 찾아보세요");
         } else if (current == null) {
             title.setText("내 앱 그룹");
@@ -363,7 +367,7 @@ public class MainActivity extends Activity {
         } else {
             title.setText(current.name);
             List<AppInfo> list = appsOf(current);
-            showApps(list);
+            showApps(list, "g:" + current.id);
             if (!fetching) status.setText(list.isEmpty()
                     ? "비어 있어요 · 다른 그룹의 앱을 길게 눌러 이곳으로 옮겨 보세요"
                     : selecting ? list.size() + "개 앱 · 눌러서 선택"
@@ -398,7 +402,7 @@ public class MainActivity extends Activity {
                 return card;
             }
         };
-        grid.setAdapter(groupAdapter);
+        setGridAdapter("groups", groupAdapter);
         grid.setOnItemClickListener((p, v, i, id) -> {
             current = st.groups.get(i);
             render();
@@ -478,7 +482,7 @@ public class MainActivity extends Activity {
         return c;
     }
 
-    private void showApps(final List<AppInfo> list) {
+    private void showApps(final List<AppInfo> list, String key) {
         shownApps = list;
         grid.setNumColumns(4);
         appAdapter = new BaseAdapter() {
@@ -491,7 +495,7 @@ public class MainActivity extends Activity {
                 return tile;
             }
         };
-        grid.setAdapter(appAdapter);
+        setGridAdapter(key, appAdapter);
         grid.setOnItemClickListener((p, v, i, id) -> {
             if (selecting) toggle(list.get(i));
             else launch(list.get(i));
@@ -512,6 +516,25 @@ public class MainActivity extends Activity {
             }
             return true;
         });
+    }
+
+    /**
+     * 화면을 바꾸기 전에 지금 스크롤 위치를 저장하고,
+     * 그룹 목록으로 돌아오거나 같은 화면을 다시 그릴 때는 그 위치로 되돌린다.
+     */
+    private void setGridAdapter(String key, BaseAdapter adapter) {
+        if (!viewKey.isEmpty() && grid.getChildCount() > 0) {
+            View first = grid.getChildAt(0);
+            scroll.put(viewKey, new int[]{grid.getFirstVisiblePosition(),
+                    first.getTop() - grid.getPaddingTop()});
+        }
+        boolean restore = key.equals(viewKey) || key.equals("groups");
+        viewKey = key;
+        grid.setAdapter(adapter);
+        int[] pos = scroll.get(key);
+        if (restore && pos != null && pos[0] < adapter.getCount()) {
+            grid.setSelectionFromTop(pos[0], pos[1]);
+        }
     }
 
     private boolean onAppDrag(DragEvent e) {

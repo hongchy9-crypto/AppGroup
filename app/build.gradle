@@ -10,8 +10,8 @@ android {
         applicationId 'com.mygroup.launcher'
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName '1.4'
+        versionCode 6
+        versionName '1.5'
     }
 
     // 개인용 앱이라 서명키를 저장소에 함께 둡니다. (업데이트 설치 시 같은 키가 필요)
