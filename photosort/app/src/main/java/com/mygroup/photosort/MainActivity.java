@@ -114,6 +114,7 @@ public class MainActivity extends Activity {
         String name, path, folder;
         long size, modified, taken;
         volatile int cat = PENDING;
+        volatile int kind = PENDING;   // 그림 분석 결과: PEOPLE / NATURE / MINE (캡처는 분석 안 함)
     }
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -136,11 +137,13 @@ public class MainActivity extends Activity {
     // 현재 화면
     private int mode = HOME;
     private String folder;                 // 폴더 거르기 (null = 전체)
+    private int kindFilter = ALL_KINDS;    // 받은 이미지 종류 거르기
+    static final int ALL_KINDS = -3;
     private final Set<Long> selected = new HashSet<>();
     private final List<Photo> shown = new ArrayList<>();
     private GridAdapter adapter;
     private TextView gridTitle, selectAllBtn, actionBtn;
-    private LinearLayout chipRow;
+    private LinearLayout chipRow, kindRow;
 
     // ───────────────────────── 시작 ─────────────────────────
 
@@ -277,17 +280,17 @@ public class MainActivity extends Activity {
             int pend = 0;
             for (Photo p : list) {
                 p.cat = categoryByPath(p);
-                if (p.cat == PENDING) {
-                    String c = cache.get(p.id);
-                    String prefix = p.modified + ":";
-                    if (c != null && c.startsWith(prefix)) {
-                        try {
-                            p.cat = Integer.parseInt(c.substring(prefix.length()));
-                        } catch (NumberFormatException e) {
-                            pend++;
-                        }
-                    } else pend++;
+                if (p.cat == SHOT) continue;
+                String c = cache.get(p.id);
+                String prefix = p.modified + ":";
+                if (c != null && c.startsWith(prefix)) {
+                    try {
+                        p.kind = Integer.parseInt(c.substring(prefix.length()));
+                    } catch (NumberFormatException ignored) {
+                    }
                 }
+                if (p.kind == PENDING) pend++;
+                else if (p.cat == PENDING) p.cat = p.kind;
             }
             final int fp = pend;
             ui.post(() -> {
@@ -372,9 +375,12 @@ public class MainActivity extends Activity {
                     .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
                     .setMinFaceSize(0.1f)
                     .build());
-            for (Photo p : list) {
+            // 내가 찍은 사진 먼저, 그다음 받은 이미지
+            List<Photo> order = new ArrayList<>();
+            for (Photo p : list) if (p.kind == PENDING && p.cat == PENDING) order.add(p);
+            for (Photo p : list) if (p.kind == PENDING && p.cat == DOWN) order.add(p);
+            for (Photo p : order) {
                 if (gen != scanGen || destroyed) break;
-                if (p.cat != PENDING) continue;
                 int c = MINE;
                 try {
                     Bitmap bmp = getContentResolver().loadThumbnail(p.uri, new Size(640, 640), null);
@@ -385,7 +391,8 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     c = MINE;
                 }
-                p.cat = c;
+                p.kind = c;
+                if (p.cat == PENDING) p.cat = c;
                 cache.put(p.id, p.modified + ":" + c);
                 done++;
                 if (done % 50 == 0) saveCache();
@@ -402,7 +409,11 @@ public class MainActivity extends Activity {
             }
         } catch (Exception e) {
             // 분석 도구를 못 띄운 경우: 남은 사진은 '그 밖의 내 사진'
-            for (Photo p : list) if (p.cat == PENDING) p.cat = MINE;
+            for (Photo p : list) {
+                if (p.cat == SHOT) continue;
+                if (p.kind == PENDING) p.kind = MINE;
+                if (p.cat == PENDING) p.cat = MINE;
+            }
         } finally {
             try {
                 if (labeler != null) labeler.close();
@@ -487,9 +498,11 @@ public class MainActivity extends Activity {
         int[] count = new int[6];
         long[] bytes = new long[6];
         int pending = 0;
+        downKinds = new int[3];
         for (Photo p : photos) {
-            if (p.cat == PENDING) pending++;
-            else if (p.cat >= 0 && p.cat < 6) {
+            if (p.cat != SHOT && p.kind == PENDING) pending++;
+            if (p.cat == DOWN && p.kind != PENDING) downKinds[kindIndex(p.kind)]++;
+            if (p.cat >= 0 && p.cat < 6) {
                 count[p.cat]++;
                 bytes[p.cat] += p.size;
             }
@@ -516,7 +529,7 @@ public class MainActivity extends Activity {
         if (photos.isEmpty() && scanning) status = "사진을 읽는 중…";
         else {
             status = "사진 " + String.format(Locale.KOREA, "%,d", photos.size()) + "장";
-            if (pending > 0) status += " · 내 사진 " + String.format(Locale.KOREA, "%,d", pending) + "장 분석 중";
+            if (pending > 0) status += " · " + String.format(Locale.KOREA, "%,d", pending) + "장 분석 중";
             else if (!scanning) status += " · 분류 완료";
         }
         TextView st = text(status, 14, SUB, false);
@@ -571,6 +584,12 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    private int[] downKinds = new int[3];
+
+    static int kindIndex(int kind) {
+        return kind == PEOPLE ? 0 : kind == NATURE ? 1 : 2;
+    }
+
     private View card(int cat, int[] count, long[] bytes) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -585,7 +604,11 @@ public class MainActivity extends Activity {
         LinearLayout mid = column();
         mid.setPadding(dp(14), 0, dp(8), 0);
         mid.addView(text(NAMES[cat], 17, INK, true));
-        TextView d = text(DESCS[cat], 13, SUB, false);
+        String desc = DESCS[cat];
+        if (cat == DOWN && downKinds[0] + downKinds[1] + downKinds[2] > 0)
+            desc += String.format(Locale.KOREA, "\n사람 %,d · 자연 %,d · 그 외 %,d",
+                    downKinds[0], downKinds[1], downKinds[2]);
+        TextView d = text(desc, 13, SUB, false);
         d.setPadding(0, dp(2), 0, 0);
         mid.addView(d);
         row.addView(mid, new LinearLayout.LayoutParams(0, -2, 1));
@@ -608,6 +631,7 @@ public class MainActivity extends Activity {
     private void showGrid(int cat) {
         mode = cat;
         folder = null;
+        kindFilter = ALL_KINDS;
         selected.clear();
 
         LinearLayout root = column();
@@ -637,6 +661,15 @@ public class MainActivity extends Activity {
         root.addView(hint);
 
         // 폴더별로 거르기 (캡처, 받은 이미지)
+        kindRow = null;
+        if (cat == DOWN) {
+            HorizontalScrollView ks = new HorizontalScrollView(this);
+            ks.setHorizontalScrollBarEnabled(false);
+            kindRow = new LinearLayout(this);
+            kindRow.setPadding(dp(14), dp(2), dp(14), dp(6));
+            ks.addView(kindRow);
+            root.addView(ks);
+        }
         chipRow = null;
         if (cat == SHOT || cat == DOWN) {
             HorizontalScrollView hs = new HorizontalScrollView(this);
@@ -681,6 +714,28 @@ public class MainActivity extends Activity {
         if (adapter == null) return;
         List<Photo> all = inCategory(mode);
 
+        if (kindRow != null) {
+            int[] k = new int[3];
+            int waiting = 0;
+            for (Photo p : all) {
+                if (p.kind == PENDING) waiting++;
+                else k[kindIndex(p.kind)]++;
+            }
+            kindRow.removeAllViews();
+            kindRow.addView(kindChip("모두 " + all.size(), ALL_KINDS));
+            kindRow.addView(kindChip("사람 " + k[0], PEOPLE));
+            kindRow.addView(kindChip("자연 " + k[1], NATURE));
+            kindRow.addView(kindChip("그 외 " + k[2], MINE));
+            if (waiting > 0) {
+                TextView w = text("분석 중 " + waiting, 13, SUB, false);
+                w.setPadding(dp(8), dp(7), dp(8), dp(7));
+                kindRow.addView(w);
+            }
+            List<Photo> f = new ArrayList<>();
+            for (Photo p : all) if (kindFilter == ALL_KINDS || p.kind == kindFilter) f.add(p);
+            all = f;
+        }
+
         if (chipRow != null) {
             LinkedHashMap<String, Integer> folders = new LinkedHashMap<>();
             for (Photo p : all) {
@@ -689,7 +744,7 @@ public class MainActivity extends Activity {
             }
             if (folder != null && !folders.containsKey(folder)) folder = null;
             chipRow.removeAllViews();
-            chipRow.addView(chip("전체 " + all.size(), folder == null, null));
+            chipRow.addView(chip("모든 폴더 " + all.size(), folder == null, null));
             List<Map.Entry<String, Integer>> es = new ArrayList<>(folders.entrySet());
             es.sort((a, b) -> b.getValue() - a.getValue());
             for (Map.Entry<String, Integer> e : es)
@@ -701,6 +756,23 @@ public class MainActivity extends Activity {
         adapter.notifyDataSetChanged();
         gridTitle.setText(NAMES[mode] + "  " + String.format(Locale.KOREA, "%,d", shown.size()));
         updateBars();
+    }
+
+    private TextView kindChip(String label, int kind) {
+        boolean on = kindFilter == kind;
+        TextView c = text(label, 13, on ? Color.WHITE : INK, on);
+        c.setBackground(round(on ? 0xFF2F80ED : CHIP, 18));
+        c.setPadding(dp(14), dp(7), dp(14), dp(7));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = dp(6);
+        c.setLayoutParams(lp);
+        c.setOnClickListener(v -> {
+            kindFilter = kind;
+            folder = null;
+            selected.clear();
+            updateGrid();
+        });
+        return c;
     }
 
     private TextView chip(String label, boolean on, String key) {
