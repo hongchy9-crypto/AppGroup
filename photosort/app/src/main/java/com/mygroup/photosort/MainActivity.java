@@ -556,7 +556,7 @@ public class MainActivity extends Activity {
         col.addView(st);
         long free = freeSpace();
         if (free > 0) {
-            TextView fs = text("휴대폰 남은 공간 " + Formatter.formatShortFileSize(this, free), 14, SUB, false);
+            TextView fs = text("휴대폰 남은 공간 " + sizeText(free), 14, SUB, false);
             fs.setPadding(0, dp(2), 0, dp(8));
             col.addView(fs);
         }
@@ -592,7 +592,7 @@ public class MainActivity extends Activity {
         col.addView(section("되살리기"));
         col.addView(card(TRASH, count, bytes));
         if (!trashed.isEmpty()) {
-            TextView empty = button("휴지통 비우기 · " + Formatter.formatShortFileSize(this, bytes[TRASH]) + " 확보",
+            TextView empty = button("휴지통 비우기 · " + sizeText(bytes[TRASH]) + " 확보",
                     DANGER, v -> confirmEmptyTrash());
             col.addView(empty, new LinearLayout.LayoutParams(-1, dp(52)));
         }
@@ -646,7 +646,7 @@ public class MainActivity extends Activity {
         LinearLayout right = column();
         right.setGravity(Gravity.END);
         right.addView(text(String.format(Locale.KOREA, "%,d장", count[cat]), 17, INK, true));
-        if (bytes[cat] > 0) right.addView(text(Formatter.formatShortFileSize(this, bytes[cat]), 12, SUB, false));
+        if (bytes[cat] > 0) right.addView(text(sizeText(bytes[cat]), 12, SUB, false));
         row.addView(right);
 
         row.setOnClickListener(v -> showGrid(cat));
@@ -1126,7 +1126,7 @@ public class MainActivity extends Activity {
         iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
         col.addView(iv, new LinearLayout.LayoutParams(-1, 0, 1));
         String info = DateFormat.format("yyyy.MM.dd HH:mm", new Date(p.taken)) + " · "
-                + Formatter.formatShortFileSize(this, p.size) + "\n" + (p.path == null ? "" : p.path) + p.name;
+                + sizeText(p.size) + "\n" + (p.path == null ? "" : p.path) + p.name;
         TextView t = text(info, 13, 0xFFCCCCCC, false);
         t.setPadding(dp(16), dp(12), dp(16), dp(20));
         col.addView(t);
@@ -1182,6 +1182,16 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** 용량 글자: 조금만 지워도 숫자가 바뀌게 자세히 (예: 2.04GB, 845MB) */
+    static String sizeText(long b) {
+        if (b < 0) b = 0;
+        double mb = b / 1048576.0;
+        if (mb >= 1024) return String.format(Locale.KOREA, "%.2fGB", mb / 1024);
+        if (mb >= 10) return String.format(Locale.KOREA, "%,dMB", Math.round(mb));
+        if (mb >= 1) return String.format(Locale.KOREA, "%.1fMB", mb);
+        return String.format(Locale.KOREA, "%,dKB", Math.max(1, Math.round(b / 1024.0)));
+    }
+
     private Runnable afterLoad;
 
     /** 휴대폰 남은 공간 (사진이 있는 내부 저장소) */
@@ -1199,7 +1209,7 @@ public class MainActivity extends Activity {
         for (Photo p : trashed) bytes += p.size;
         new AlertDialog.Builder(this)
                 .setTitle("휴지통을 비울까요?")
-                .setMessage("휴지통의 " + n + "장(" + Formatter.formatShortFileSize(this, bytes)
+                .setMessage("휴지통의 " + n + "장(" + sizeText(bytes)
                         + ")을 영구 삭제해요. 되살릴 수 없어요.")
                 .setPositiveButton("비우기", (d, w) -> emptyTrash())
                 .setNegativeButton("취소", null)
@@ -1241,8 +1251,8 @@ public class MainActivity extends Activity {
             if (before > 0 && after > 0) {
                 long gained = after - before;
                 m.append("\n\n늘어난 공간: ")
-                        .append(gained > 0 ? Formatter.formatShortFileSize(this, gained) : "0 (아직 반영 안 됨)")
-                        .append("\n휴대폰 남은 공간: ").append(Formatter.formatShortFileSize(this, after));
+                        .append(gained > 0 ? sizeText(gained) : "0 (아직 반영 안 됨)")
+                        .append("\n휴대폰 남은 공간: ").append(sizeText(after));
             }
             if (left > 0)
                 m.append("\n\n").append(left).append("장은 지워지지 않고 남아 있어요. 다시 시도해 주세요.");
@@ -1297,9 +1307,14 @@ public class MainActivity extends Activity {
             List<Photo> moved = new ArrayList<>();
             for (Photo p : photos) if (selected.contains(p.id)) moved.add(p);
             photos.removeAll(moved);
-            for (Photo p : moved) p.cat = TRASH;
+            long mb = 0;
+            for (Photo p : moved) {
+                p.cat = TRASH;
+                mb += p.size;
+            }
             trashed.addAll(0, moved);
-            Toast.makeText(this, n + "장을 휴지통으로 옮겼어요", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, n + "장(" + sizeText(mb) + ")을 휴지통으로 옮겼어요.\n휴지통을 비워야 휴대폰 공간이 늘어나요",
+                    Toast.LENGTH_LONG).show();
         } else if (req == REQ_DELETE) {
             List<Photo> gone = new ArrayList<>();
             for (Photo p : photos) if (selected.contains(p.id)) gone.add(p);
