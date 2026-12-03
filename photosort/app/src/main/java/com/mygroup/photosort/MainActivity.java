@@ -2,6 +2,7 @@ package com.mygroup.photosort;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Dialog;
 import android.app.PendingIntent;
 import android.content.ContentResolver;
@@ -95,7 +96,7 @@ public class MainActivity extends Activity {
     private static final int BG = 0xFFF3F1EC, INK = 0xFF1C1B19, SUB = 0xFF6E6A64, CARD = 0xFFFFFFFF,
             CHIP = 0xFFE6E2DA, DANGER = 0xFFE5484D, OK_GREEN = 0xFF2E9E5B;
 
-    private static final int REQ_PERM = 1, REQ_TRASH = 7, REQ_RESTORE = 8;
+    private static final int REQ_PERM = 1, REQ_TRASH = 7, REQ_RESTORE = 8, REQ_DELETE = 9;
 
     // ML Kit 이름표 (영어) → 분류
     private static final Set<String> PEOPLE_LABELS = new HashSet<>(Arrays.asList(
@@ -630,7 +631,7 @@ public class MainActivity extends Activity {
         root.addView(bar);
 
         TextView hint = text(cat == TRASH
-                ? "되살릴 사진을 눌러 고르세요 · 길게 누르면 크게 보기"
+                ? "사진을 눌러 고르세요 · 길게 누르면 크게 보기"
                 : "지울 사진을 눌러 고르세요 · 길게 누르면 크게 보기", 13, SUB, false);
         hint.setPadding(dp(18), 0, dp(18), dp(6));
         root.addView(hint);
@@ -667,7 +668,7 @@ public class MainActivity extends Activity {
         });
         root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        actionBtn = button("", cat == TRASH ? OK_GREEN : DANGER, v -> moveSelected(cat == TRASH));
+        actionBtn = button("", cat == TRASH ? INK : DANGER, v -> askHowToRemove());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(54));
         lp.setMargins(dp(14), dp(10), dp(14), dp(14));
         root.addView(actionBtn, lp);
@@ -722,8 +723,8 @@ public class MainActivity extends Activity {
         int n = selected.size();
         boolean all = n > 0 && n == shown.size();
         selectAllBtn.setText(all ? "선택 해제" : "전체 선택");
-        if (mode == TRASH) actionBtn.setText(n == 0 ? "되살릴 사진을 고르세요" : n + "장 되살리기");
-        else actionBtn.setText(n == 0 ? "지울 사진을 고르세요" : n + "장 휴지통으로");
+        if (mode == TRASH) actionBtn.setText(n == 0 ? "사진을 고르세요" : n + "장 되살리기 / 영구 삭제");
+        else actionBtn.setText(n == 0 ? "지울 사진을 고르세요" : n + "장 지우기");
         actionBtn.setEnabled(n > 0);
         actionBtn.setAlpha(n > 0 ? 1f : 0.45f);
     }
@@ -868,6 +869,44 @@ public class MainActivity extends Activity {
         return uris;
     }
 
+    /** 지우는 방식 고르기: 휴지통 / 영구 삭제 (휴지통 화면에서는 되살리기 / 영구 삭제) */
+    private void askHowToRemove() {
+        int n = selected.size();
+        if (n == 0) return;
+        boolean inTrash = mode == TRASH;
+        String[] items = inTrash
+                ? new String[]{"되살리기 (갤러리로 돌려놓기)", "영구 삭제 (되살릴 수 없음)"}
+                : new String[]{"휴지통으로 (30일 안에 되살리기 가능)", "영구 삭제 (되살릴 수 없음)"};
+        new AlertDialog.Builder(this)
+                .setTitle(n + "장을 어떻게 할까요?")
+                .setItems(items, (d, which) -> {
+                    if (which == 0) moveSelected(inTrash);
+                    else confirmDeleteForever(n);
+                })
+                .setNegativeButton("취소", null)
+                .show();
+    }
+
+    private void confirmDeleteForever(int n) {
+        new AlertDialog.Builder(this)
+                .setTitle(n + "장을 영구 삭제할까요?")
+                .setMessage("영구 삭제한 사진은 되살릴 수 없어요.")
+                .setPositiveButton("영구 삭제", (d, w) -> deleteSelectedForever())
+                .setNegativeButton("취소", null)
+                .show();
+    }
+
+    private void deleteSelectedForever() {
+        List<Uri> uris = selectedUris();
+        if (uris.isEmpty()) return;
+        try {
+            PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), uris);
+            startIntentSenderForResult(pi.getIntentSender(), REQ_DELETE, null, 0, 0, 0);
+        } catch (IntentSender.SendIntentException | RuntimeException e) {
+            Toast.makeText(this, "지우지 못했어요: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void moveSelected(boolean restore) {
         List<Uri> uris = selectedUris();
         if (uris.isEmpty()) return;
@@ -883,7 +922,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req != REQ_TRASH && req != REQ_RESTORE) return;
+        if (req != REQ_TRASH && req != REQ_RESTORE && req != REQ_DELETE) return;
         if (res != RESULT_OK) return;
         int n = selected.size();
         // 화면에서 바로 반영하고, 갤러리 내용은 다시 읽기
@@ -894,6 +933,14 @@ public class MainActivity extends Activity {
             for (Photo p : moved) p.cat = TRASH;
             trashed.addAll(0, moved);
             Toast.makeText(this, n + "장을 휴지통으로 옮겼어요", Toast.LENGTH_SHORT).show();
+        } else if (req == REQ_DELETE) {
+            List<Photo> gone = new ArrayList<>();
+            for (Photo p : photos) if (selected.contains(p.id)) gone.add(p);
+            photos.removeAll(gone);
+            gone.clear();
+            for (Photo p : trashed) if (selected.contains(p.id)) gone.add(p);
+            trashed.removeAll(gone);
+            Toast.makeText(this, n + "장을 영구 삭제했어요", Toast.LENGTH_SHORT).show();
         } else {
             List<Photo> back = new ArrayList<>();
             for (Photo p : trashed) if (selected.contains(p.id)) back.add(p);
