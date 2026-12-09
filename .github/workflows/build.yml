@@ -6,6 +6,10 @@ on:
     paths-ignore:
       - 'photosort/**'
       - '.github/workflows/photosort.yml'
+      - 'memo/**'
+      - 'memoweb/**'
+      - '.github/workflows/memo.yml'
+      - '.github/workflows/memoweb.yml'
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,55 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.mygroup.memo'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.mygroup.memo'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // 화면(편집기·동기화)은 PC 웹페이지와 같은 파일을 씀: 저장소 맨 위 memoweb/
+    sourceSets {
+        main {
+            assets.srcDirs = ['src/main/assets', "${rootDir}/../memoweb"]
+        }
+    }
+
+    // 앱 그룹과 같은 서명키 (저장소 맨 위 app/release.p12, 암호는 GitHub Secrets)
+    // 구글 클라우드의 안드로이드 OAuth 클라이언트는 이 키의 SHA-1로 앱을 알아봄
+    signingConfigs {
+        release {
+            def pw = System.getenv('APP_KEY_PASSWORD') ?: ''
+            storeFile file("${rootDir}/../app/release.p12")
+            storeType 'pkcs12'
+            storePassword pw
+            keyAlias 'appgroup'
+            keyPassword pw
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // 앱 파일을 https 주소처럼 열어 구글 드라이브와 통신하게 함
+    implementation 'androidx.webkit:webkit:1.11.0'
+    // 휴대폰의 구글 계정으로 드라이브 사용 허락 받기
+    implementation 'com.google.android.gms:play-services-auth:21.2.0'
+}

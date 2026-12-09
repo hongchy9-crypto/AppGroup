@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>내 메모</title>
+<meta name="description" content="PC와 휴대폰에서 구글 드라이브로 동기화되는 메모장">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a6ed1'/%3E%3Cpath d='M10 8h12v16H10z' fill='white'/%3E%3Cpath d='M13 13h6M13 17h6M13 21h4' stroke='%230a6ed1' stroke-width='1.6'/%3E%3C/svg%3E">
+<style>
+/* VOICE: calm daily tool, like UpNote — quiet chrome, the writing is the point
+   IDEA: a notebook shelf: coloured notebooks, a stack of notes, one open page
+   PICTURE: the working editor itself, filling the screen
+   COLOUR and TYPE: white paper and ink, one clear blue for action, notebook colour chips; system Korean sans
+   LAYOUT: three panes on PC; one pane at a time on a phone with back buttons */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17191c);--side:light-dark(#f6f6f4,#1e2125);--ink:light-dark(#1f2328,#e8eaed);--mute:light-dark(#6b7078,#9aa0a6);--line:light-dark(#e7e7e4,#2e3238);--acc:light-dark(#0a6ed1,#5aa9f0);--sel:light-dark(#e4effb,#1f3347);--hov:light-dark(#efefec,#262a2f);--dan:light-dark(#c62828,#ff7b7b)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:8px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ib{width:40px;height:40px;display:grid;place-items:center;color:var(--mute)}.ib:hover{background:var(--hov);color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script src="config.js"></script>
+</head><body data-view="list">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-all" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-1 5 3 3H7l3-3zM12 12v8"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/></symbol>
+<symbol id="i-ul" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r=".6"/><circle cx="4.5" cy="12" r=".6"/><circle cx="4.5" cy="18" r=".6"/></symbol>
+<symbol id="i-ol" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 5h1.5v3M4 11.5h2.5L4 14.5h2.5M4 17h2.5v3H4"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></symbol>
+<symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14 5.3M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M6 21v-4h4"/></symbol>
+</svg>
+
+<style>
+.app{display:grid;grid-template-columns:240px 320px minmax(0,1fr);height:100dvh}
+.side{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.brand{display:flex;align-items:center;gap:10px;padding:16px 16px 8px;font-weight:700;font-size:18px}
+.brand b{width:26px;height:26px;border-radius:7px;background:var(--acc);display:grid;place-items:center;color:#fff;font-size:14px}
+.newb{margin:8px 14px 12px;height:44px;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--acc);color:#fff;font-weight:500}
+.newb:hover{filter:brightness(1.08)}
+.nav{overflow-y:auto;padding:0 8px 16px;flex:1}
+.sec{display:flex;align-items:center;justify-content:space-between;padding:14px 8px 4px;font-size:13px;color:var(--acc);font-weight:500}
+.row{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:6px 8px;text-align:left;font-size:15px}
+.row:hover{background:var(--hov)}.row.on{background:var(--sel);font-weight:500}
+.row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .ct{font-size:13px;color:var(--mute)}
+.chip{width:18px;height:22px;border-radius:3px 5px 5px 3px;flex:none;box-shadow:inset 3px 0 0 rgb(0 0 0/.18)}
+.bk{display:flex;align-items:center}.bk .row{flex:1}.bk .ib{width:34px;height:34px;opacity:.15}.bk:hover .ib,.bk .ib:focus-visible{opacity:1}
+.foot{font-size:13px;color:var(--mute);padding:10px 16px 14px;border-top:1px solid var(--line)}
+.foot a{color:var(--acc)}
+</style>
+<div class="app">
+<aside class="side" id="side">
+  <div class="brand"><b>M</b>내 메모</div>
+  <button class="newb" id="newSide"><svg class="i"><use href="#i-plus"/></svg>새 노트</button>
+  <nav class="nav" id="nav"></nav>
+  <div class="foot" id="foot"></div>
+</aside>
+
+<style>
+.list{border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.lh{display:flex;align-items:center;gap:4px;padding:10px 8px 6px 12px}
+.lh h1{flex:1;margin:0;font-size:19px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lh .menu{display:none}
+.srch{margin:2px 12px 8px;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:0 10px;color:var(--mute)}
+.srch input{flex:1;border:0;background:none;color:var(--ink);font:inherit;font-size:16px;height:40px;outline:0}
+.notes{overflow-y:auto;flex:1;padding:4px 10px 20px}
+.it{display:block;width:100%;text-align:left;padding:12px 14px;margin-bottom:4px;border-bottom:1px solid var(--line);border-radius:0}
+.it:hover{background:var(--hov);border-radius:10px}
+.it.on{background:var(--sel);border-radius:10px;border-color:transparent}
+.it .t{font-weight:700;font-size:15.5px;display:flex;gap:6px;align-items:center}
+.it .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .t svg{width:14px;height:14px;color:var(--acc)}
+.it .p{color:var(--mute);font-size:14px;margin:4px 0 6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.it .d{font-size:12.5px;color:var(--mute);display:flex;gap:6px;align-items:center}
+.it .d i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.it .th{float:right;width:46px;height:46px;border-radius:6px;object-fit:cover;margin:0 0 4px 10px;background:var(--hov)}
+.empty{color:var(--mute);text-align:center;padding:48px 18px;font-size:15px}
+.sync{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);font-size:13px;color:var(--mute);min-height:48px}
+.sync span{flex:1}
+.sync button{font-size:13px;font-weight:500;color:var(--acc);padding:6px 10px;border:1px solid var(--line);white-space:nowrap}
+.sync .ib{width:34px;height:34px;border:0;padding:0}
+.sync.spin .ib svg{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.sync.warn{color:var(--dan)}
+</style>
+<section class="list">
+  <div class="lh">
+    <button class="ib menu" id="toSide" aria-label="노트북 목록"><svg class="i"><use href="#i-menu"/></svg></button>
+    <h1 id="lt">모든 노트</h1>
+    <button class="ib" id="newList" aria-label="새 노트"><svg class="i"><use href="#i-plus"/></svg></button>
+  </div>
+  <label class="srch"><svg class="i"><use href="#i-search"/></svg><input id="q" type="search" placeholder="노트 검색" autocomplete="off"></label>
+  <div class="notes" id="notes"></div>
+  <div class="sync" id="sync"><span id="syncT">불러오는 중…</span><button id="connect" hidden>구글 드라이브 연결</button><button class="ib" id="syncB" aria-label="지금 동기화" title="지금 동기화" hidden><svg class="i"><use href="#i-sync"/></svg></button></div>
+</section>
+
+<style>
+.ed{display:flex;flex-direction:column;overflow:hidden;position:relative}
+.eh{display:flex;align-items:center;gap:2px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.eh .back{display:none}
+.eh select{font:inherit;font-size:14px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 8px;max-width:180px}
+.eh .sp{flex:1}
+.st{font-size:13px;color:var(--mute);padding:0 8px;white-space:nowrap}
+.ib.on{color:var(--acc)}.ib.on svg{fill:currentColor}
+.ib.del:hover{color:var(--dan)}
+.tb{display:flex;gap:2px;padding:6px 12px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tb button{min-width:40px;height:38px;display:grid;place-items:center;color:var(--mute);font-size:16px;flex:none}
+.tb button:hover{background:var(--hov);color:var(--ink)}
+.tb .sep{width:1px;background:var(--line);margin:6px 4px;flex:none}
+.pg{overflow-y:auto;flex:1;padding:22px clamp(16px,5vw,64px) 80px}
+.pg>*{max-width:760px;margin-inline:auto}
+#ti{display:block;width:100%;border:0;background:none;color:var(--ink);font-family:inherit;font-weight:700;font-size:clamp(22px,3vw,28px);line-height:1.3;outline:0;padding:0;margin-bottom:6px}
+.meta{font-size:13px;color:var(--mute);margin-bottom:18px}
+#body{outline:0;min-height:50vh;font-size:16.5px;line-height:1.75;overflow-wrap:anywhere}
+#body:empty::before{content:"여기에 내용을 쓰세요. 이미지는 붙여넣기·끌어놓기도 됩니다.";color:var(--mute)}
+#body img{max-width:100%;height:auto;border-radius:8px;display:block;margin:10px 0;cursor:zoom-in;border:1px solid var(--line)}
+#body img:not([src]){width:240px;height:140px;background:var(--hov)}
+#body h2{font-size:20px;margin:18px 0 6px}#body blockquote{margin:8px 0;padding-left:14px;border-left:3px solid var(--line);color:var(--mute)}
+#body a{color:var(--acc)}
+.blank{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute);background:var(--bg);padding:24px}
+.blank b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+.blank .go{margin-top:16px;height:44px;padding:0 18px;background:var(--acc);color:#fff;font-weight:500}
+.drop{position:absolute;inset:8px;border:2px dashed var(--acc);border-radius:14px;display:none;place-items:center;color:var(--acc);font-weight:500;background:color-mix(in srgb,var(--bg) 85%,transparent);pointer-events:none}
+.ed.dragging .drop{display:grid}
+</style>
+<main class="ed" id="ed">
+  <div class="eh">
+    <button class="ib back" id="toList" aria-label="목록으로"><svg class="i"><use href="#i-back"/></svg></button>
+    <select id="bookSel" aria-label="노트북"></select>
+    <span class="sp"></span>
+    <span class="st" id="st"></span>
+    <button class="ib" id="pinB" aria-label="상단 고정" title="상단 고정"><svg class="i"><use href="#i-pin"/></svg></button>
+    <button class="ib" id="starB" aria-label="즐겨찾기" title="즐겨찾기"><svg class="i"><use href="#i-star"/></svg></button>
+    <button class="ib del" id="delB" aria-label="노트 삭제" title="삭제"><svg class="i"><use href="#i-trash"/></svg></button>
+  </div>
+  <div class="tb" id="tb">
+    <button data-c="bold" title="굵게 (Ctrl+B)"><b>B</b></button>
+    <button data-c="italic" title="기울임"><i style="font-family:serif">I</i></button>
+    <button data-c="underline" title="밑줄"><u>U</u></button>
+    <button data-c="strikeThrough" title="취소선"><s>S</s></button>
+    <span class="sep"></span>
+    <button data-c="h2" title="제목">H</button>
+    <button data-c="insertUnorderedList" title="글머리 목록"><svg class="i"><use href="#i-ul"/></svg></button>
+    <button data-c="insertOrderedList" title="번호 목록"><svg class="i"><use href="#i-ol"/></svg></button>
+    <span class="sep"></span>
+    <button data-c="img" title="이미지 넣기"><svg class="i"><use href="#i-img"/></svg></button>
+  </div>
+  <div class="pg" id="pg">
+    <input id="ti" placeholder="제목" autocomplete="off">
+    <div class="meta" id="meta"></div>
+    <div id="body" contenteditable="true" spellcheck="false"></div>
+  </div>
+  <div class="drop">여기에 이미지를 놓으세요</div>
+  <div class="blank" id="blank"><div id="blankIn"></div></div>
+  <input type="file" id="file" accept="image/*" multiple hidden>
+</main>
+</div>
+
+<style>
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;place-items:center;z-index:20;padding:16px}
+.ov.show{display:grid}
+.dlg{background:var(--bg);border-radius:14px;padding:20px;width:min(380px,100%);box-shadow:0 20px 60px rgb(0 0 0/.3)}
+.dlg h2{margin:0 0 6px;font-size:18px}.dlg p{margin:0 0 14px;color:var(--mute);font-size:15px}
+.dlg input{width:100%;height:44px;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);margin-bottom:12px}
+.cols{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}.cols button{width:32px;height:32px;border-radius:8px}.cols button.on{outline:3px solid var(--ink);outline-offset:2px}
+.acts{display:flex;gap:8px;justify-content:flex-end}
+.acts button{height:42px;padding:0 16px;font-weight:500}.acts .ok{background:var(--acc);color:#fff}.acts .no{background:var(--hov)}.acts .dl{color:var(--dan);margin-right:auto}
+.acts .ok.red{background:var(--dan)}
+.view img{max-width:min(1100px,94vw);max-height:80vh;border-radius:10px;display:block;margin:auto}
+.view .acts{margin-top:12px;justify-content:center}
+.toast{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+@media(max-width:1000px){.app{grid-template-columns:300px minmax(0,1fr)}.side{position:fixed;inset:0 auto 0 0;width:270px;z-index:10;transform:translateX(-100%);transition:transform .2s;box-shadow:0 0 40px rgb(0 0 0/.2);visibility:hidden}body[data-view=side] .side{transform:none;visibility:visible}.lh .menu{display:grid}}
+@media(max-width:700px){.app{grid-template-columns:minmax(0,1fr)}.list,.ed{grid-area:1/1}body[data-view=edit] .list{display:none}body:not([data-view=edit]) .ed{display:none}.eh .back{display:grid}.pg{padding-top:16px}.eh{padding:6px}.eh .ib{width:36px}.eh select{max-width:118px}.st{font-size:12px;padding:0 4px}}
+</style>
+<div class="ov" id="ov"><div class="dlg" id="dlg"></div></div>
+<div class="ov view" id="vw"><div><img id="vimg" alt=""><div class="acts"><button class="no" id="vclose">닫기</button><button class="no" id="vdel" style="color:var(--dan)">이미지 지우기</button></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const $=s=>document.getElementById(s);
+const IS_APP=!!window.MemoApp;
+const CLIENT_ID=(window.MEMO_CONFIG||{}).clientId||'';
+const SCOPE='https://www.googleapis.com/auth/drive.file';
+const APK='https://github.com/hongchy9-crypto/AppGroup/releases/download/memo-latest/Memo.apk';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COLORS=['#1e9e5a','#e5484d','#0a6ed1','#f59e0b','#8b5cf6','#0ea5a4','#64748b','#ec4899'];
+const S={notes:new Map(),books:new Map(),filter:'all',q:'',cur:null,dirty:false,shown:''};
+let timer=null,saved=null,viewImg=null,connected=false;
+const ed=$('body'),ti=$('ti');
+
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const dTitle=(t=new Date())=>`${String(t.getFullYear()).slice(2)}. ${t.getMonth()+1}.${t.getDate()} ${'일월화수목금토'[t.getDay()]}`;
+const hm=(d=new Date())=>d.toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'});
+function fmt(ts){const d=new Date(ts),n=new Date();
+  if(d.toDateString()===n.toDateString())return '오늘 '+hm(d);const y=new Date(n);y.setDate(n.getDate()-1);
+  if(d.toDateString()===y.toDateString())return '어제 '+hm(d);
+  return (d.getFullYear()!==n.getFullYear()?d.getFullYear()+'년 ':'')+(d.getMonth()+1)+'월 '+d.getDate()+'일 '+hm(d)}
+function toast(m,ms=1800){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),ms)}
+const status=m=>$('st').textContent=m;
+const bookColor=b=>COLORS.includes(b?.color)?b.color:COLORS[0];
+
+/* ---------- 저장된 HTML 정리: 허용한 태그만, 이미지는 data-img 열쇠만 ---------- */
+const OK=new Set(['P','DIV','BR','B','STRONG','I','EM','U','S','STRIKE','H1','H2','H3','UL','OL','LI','BLOCKQUOTE','IMG','A','SPAN','HR']);
+const DROP=new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','SVG','MATH','TEMPLATE','LINK','META','FORM','INPUT','BUTTON','TEXTAREA','SELECT','VIDEO','AUDIO']);
+function walk(el){for(const c of [...el.childNodes]){if(c.nodeType===3)continue;if(c.nodeType!==1){c.remove();continue}
+  const tag=c.tagName.toUpperCase();if(DROP.has(tag)){c.remove();continue}
+  walk(c);if(!OK.has(tag)){c.replaceWith(...c.childNodes);continue}
+  for(const a of [...c.attributes]){const n=a.name,v=a.value;
+    const keep=(tag==='IMG'&&n==='data-img'&&/^[a-z0-9]{6,40}$/.test(v))||(tag==='A'&&n==='href'&&/^https:\/\//.test(v));
+    if(!keep)c.removeAttribute(n)}
+  if(tag==='IMG'&&!c.dataset.img)c.remove();
+  if(tag==='A'){c.target='_blank';c.rel='noopener'}}}
+function clean(h){const d=new DOMParser().parseFromString('<body>'+(h||''),'text/html');walk(d.body);return d.body.innerHTML}
+const firstImg=h=>(/data-img="([a-z0-9]+)"/.exec(h||'')||[])[1];
+
+/* ---------- 이 기기 저장 (IndexedDB) ---------- */
+let idb=null;
+function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('memo',1);
+  r.onupgradeneeded=()=>{const d=r.result;for(const [n,k] of [['notes','id'],['books','id'],['imgs','key'],['kv','k']])d.createObjectStore(n,{keyPath:k})};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+function tx(store,mode,fn){if(!idb)return Promise.resolve();return new Promise((res,rej)=>{const t=idb.transaction(store,mode),o=t.objectStore(store);let out;const rq=fn(o);if(rq)rq.onsuccess=()=>out=rq.result;t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error)})}
+const dbAll=s=>tx(s,'readonly',o=>o.getAll()).then(r=>r||[]);
+const dbGet=(s,k)=>tx(s,'readonly',o=>o.get(k));
+const dbPut=(s,v)=>tx(s,'readwrite',o=>o.put(v));
+const dbDel=(s,k)=>tx(s,'readwrite',o=>o.delete(k));
+const kvGet=async k=>(await dbGet('kv',k))?.v;
+const kvSet=(k,v)=>dbPut('kv',{k,v});
+
+/* ---------- 구글 로그인 (안드로이드 앱: 휴대폰 계정 / PC: 구글 로그인 창) ---------- */
+let tok=null,tokExp=0,tokWait=null,tokDone=null,tc=null;
+window.__memoToken=(t,e)=>{if(tokDone)tokDone(t,e)};
+function gisToken(interactive,done){
+  if(!interactive)return done(null,'login');
+  if(!CLIENT_ID)return done(null,'noclient');
+  if(!window.google?.accounts?.oauth2)return done(null,'gis');
+  if(!tc)tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{},error_callback:e=>tokDone&&tokDone(null,e?.type||'popup')});
+  tc.callback=r=>{if(r.access_token){const ms=((r.expires_in||3600)-120)*1000;try{sessionStorage.setItem('tok',JSON.stringify({t:r.access_token,e:Date.now()+ms}))}catch(e){}done(r.access_token,null,ms)}else done(null,r.error||'denied')};
+  tc.requestAccessToken({prompt:''})}
+function sessionTok(){if(IS_APP)return null;try{const j=JSON.parse(sessionStorage.getItem('tok')||'null');if(j&&Date.now()<j.e)return j}catch(e){}return null}
+function getToken(interactive){
+  if(tok&&Date.now()<tokExp)return Promise.resolve(tok);
+  const st=sessionTok();if(st){tok=st.t;tokExp=st.e;return Promise.resolve(tok)}
+  if(tokWait&&!interactive)return tokWait;
+  tokWait=new Promise((res,rej)=>{
+    tokDone=(t,e,ms)=>{tokDone=null;tokWait=null;if(t){tok=t;tokExp=Date.now()+(ms||45*60e3);res(t)}else{const er=new Error('login');er.why=e;rej(er)}};
+    if(IS_APP)MemoApp.requestToken(!!interactive);else gisToken(interactive,tokDone)});
+  return tokWait}
+
+/* ---------- 구글 드라이브 ---------- */
+const DRIVE='https://www.googleapis.com/drive/v3/',UP='https://www.googleapis.com/upload/drive/v3/files';
+async function api(path,opt={},retry=true){
+  const t=await getToken(false);
+  let r;try{r=await fetch(path.startsWith('http')?path:DRIVE+path,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+t}})}
+  catch(e){const er=new Error('offline');er.off=1;throw er}
+  if(r.status===401&&retry){tok=null;tokExp=0;try{sessionStorage.removeItem('tok')}catch(e){}return api(path,opt,false)}
+  if(!r.ok){const er=new Error('drive '+r.status+' '+(await r.text().catch(()=>'')).slice(0,200));er.status=r.status;throw er}
+  return r}
+async function listAll(q,fields){let out=[],pt='';
+  do{const j=await (await api('files?pageSize=1000&spaces=drive&q='+encodeURIComponent(q)+'&fields='+encodeURIComponent('nextPageToken,files('+fields+')')+(pt?'&pageToken='+encodeURIComponent(pt):''))).json();
+    out=out.concat(j.files||[]);pt=j.nextPageToken}while(pt);return out}
+async function upload(meta,blob,fileId){
+  const b='memo'+Math.random().toString(36).slice(2);
+  const body=new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${blob.type||'application/octet-stream'}\r\n\r\n`,blob,`\r\n--${b}--`]);
+  return (await api(UP+(fileId?'/'+fileId:'')+'?uploadType=multipart&fields=id,modifiedTime',{method:fileId?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body})).json()}
+async function ensureFolder(kind,parent,name){
+  const fs=await listAll(`appProperties has { key='memo' and value='${kind}' } and trashed=false and mimeType='application/vnd.google-apps.folder'`+(parent?` and '${parent}' in parents`:''),'id');
+  if(fs[0])return fs[0].id;
+  const r=await (await api('files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,mimeType:'application/vnd.google-apps.folder',appProperties:{memo:kind},...(parent?{parents:[parent]}:{})})})).json();
+  return r.id}
+
+/* ---------- 이미지: 이 기기에 두고, 드라이브 'images' 폴더로 올림 ---------- */
+const urlC=new Map(),inflight=new Map();
+function imgUrl(key){
+  if(urlC.has(key))return Promise.resolve(urlC.get(key));
+  if(inflight.has(key))return inflight.get(key);
+  const p=(async()=>{let r=await dbGet('imgs',key);
+    if(!r||!r.blob){if(!connected)return null;
+      let fid=r&&r.fileId;
+      if(!fid){const fs=await listAll(`appProperties has { key='img' and value='${key}' } and trashed=false`,'id');fid=fs[0]&&fs[0].id;if(!fid)return null}
+      const b=await (await api('files/'+fid+'?alt=media')).blob();r={key,blob:b,fileId:fid,pending:false};await dbPut('imgs',r)}
+    const u=URL.createObjectURL(r.blob);urlC.set(key,u);return u})().catch(()=>null).finally(()=>inflight.delete(key));
+  inflight.set(key,p);return p}
+function hydrate(root){for(const im of root.querySelectorAll('img[data-img]:not([src]),img[data-k]:not([src])')){const k=im.dataset.img||im.dataset.k;imgUrl(k).then(u=>{if(u)im.src=u})}}
+
+/* ---------- 동기화 ---------- */
+let syncing=false,again=false,lastErr='';
+function setSync(text,mode){const b=$('sync');$('syncT').textContent=text;b.classList.toggle('spin',mode==='spin');b.classList.toggle('warn',mode==='warn');
+  $('connect').hidden=mode!=='connect';$('syncB').hidden=!connected||mode==='connect';renderBlank()}
+const queueSync=()=>{clearTimeout(queueSync.t);if(connected)queueSync.t=setTimeout(sync,2500)};
+const noteBody=n=>JSON.stringify({id:n.id,title:n.title,html:n.html,text:n.text,book:n.book,star:!!n.star,pin:!!n.pin,created:n.created,updated:n.updated});
+async function pushNote(n,fileId,root){
+  const ver=n.updated;
+  const meta=fileId?{}:{name:'note-'+n.id+'.json',parents:[root],mimeType:'application/json',appProperties:{memo:'note',nid:n.id}};
+  const r=await upload(meta,new Blob([noteBody(n)],{type:'application/json'}),fileId);
+  n.fileId=r.id;n.mod=r.modifiedTime;if(n.updated===ver)n.dirty=false;await dbPut('notes',n)}
+async function pullNote(f){const j=await (await api('files/'+f.id+'?alt=media')).json();
+  return {id:f.appProperties.nid,title:String(j.title||''),html:clean(j.html),text:String(j.text||''),book:String(j.book||''),star:!!j.star,pin:!!j.pin,created:+j.created||Date.now(),updated:+j.updated||Date.now(),fileId:f.id,mod:f.modifiedTime,dirty:false}}
+async function keepRemote(r){const l=S.notes.get(r.id);if(l&&l.dirty)return;S.notes.set(r.id,r);await dbPut('notes',r)}
+async function syncBooks(root){
+  const fs=await listAll(`'${root}' in parents and trashed=false and appProperties has { key='memo' and value='books' }`,'id,modifiedTime');
+  const f=fs[0],dirty=await kvGet('booksDirty');let remote=null;
+  if(f&&f.modifiedTime!==await kvGet('booksMod'))remote=((await (await api('files/'+f.id+'?alt=media')).json()).books||[]).filter(b=>b&&b.id);
+  if(!remote&&f&&!dirty)return;
+  let changed=false;
+  for(const b of remote||[]){const l=S.books.get(b.id);if(!l||(+b.updated||0)>(+l.updated||0)){S.books.set(b.id,{id:String(b.id),name:String(b.name||'노트북'),color:b.color,order:+b.order||0,updated:+b.updated||0,deleted:!!b.deleted});changed=true}}
+  if(changed)await tx('books','readwrite',o=>{o.clear();for(const b of S.books.values())o.put(b)});
+  const list=[...S.books.values()].sort((a,b)=>a.id<b.id?-1:1);
+  const same=remote&&JSON.stringify(list)===JSON.stringify([...remote].sort((a,b)=>a.id<b.id?-1:1));
+  if(!f||dirty||(remote&&!same)){const r=await upload(f?{}:{name:'notebooks.json',parents:[root],mimeType:'application/json',appProperties:{memo:'books'}},new Blob([JSON.stringify({books:list})],{type:'application/json'}),f&&f.id);await kvSet('booksMod',r.modifiedTime)}
+  else if(f)await kvSet('booksMod',f.modifiedTime);
+  await kvSet('booksDirty',false)}
+async function sync(){
+  if(!connected)return;if(syncing){again=true;return}
+  syncing=true;flush();setSync('동기화 중…','spin');let curChanged=false;
+  try{
+    await getToken(false);
+    const root=await ensureFolder('root',null,'내 메모'),imgF=await ensureFolder('images',root,'images');
+    for(const r of (await dbAll('imgs')).filter(r=>r.pending)){
+      const f=await upload({name:r.key+'.jpg',parents:[imgF],appProperties:{memo:'img',img:r.key}},r.blob);r.fileId=f.id;r.pending=false;await dbPut('imgs',r)}
+    await syncBooks(root);
+    const remote=await listAll(`'${root}' in parents and trashed=false and appProperties has { key='memo' and value='note' }`,'id,modifiedTime,appProperties');
+    const rm=new Map(remote.filter(f=>f.appProperties&&f.appProperties.nid).map(f=>[f.appProperties.nid,f]));
+    for(const n of [...S.notes.values()]){const f=rm.get(n.id);rm.delete(n.id);
+      if(n.deleted){const fid=(f&&f.id)||n.fileId;
+        if(fid)await api('files/'+fid,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{"trashed":true}'}).catch(e=>{if(e.status!==404)throw e});
+        S.notes.delete(n.id);await dbDel('notes',n.id);continue}
+      if(!f){if(n.fileId&&!n.dirty){S.notes.delete(n.id);await dbDel('notes',n.id);if(n.id===S.cur)curChanged=true;continue}
+        await pushNote(n,null,root);continue}
+      if(n.dirty){
+        if(n.mod&&f.modifiedTime!==n.mod){const r=await pullNote(f);
+          if(r.html!==n.html||r.title!==n.title){const c={...n,id:nid(),title:(n.title||'제목 없음')+' (충돌 사본)',fileId:null,mod:null,dirty:true};S.notes.set(c.id,c);await dbPut('notes',c);await pushNote(c,null,root)}
+          if(n.id===S.cur){S.dirty=false;clearTimeout(timer)}S.notes.set(r.id,r);await dbPut('notes',r);if(n.id===S.cur)curChanged=true;continue}
+        await pushNote(n,f.id,root);continue}
+      if(f.modifiedTime!==n.mod){const r=await pullNote(f);await keepRemote(r);if(n.id===S.cur)curChanged=true}}
+    for(const f of rm.values()){const r=await pullNote(f);await keepRemote(r)}
+    lastErr='';setSync('동기화됨 · '+hm());
+  }catch(e){
+    if(e.message==='login'){setSync(IS_APP?'구글 계정 연결이 필요해요':'구글 드라이브 다시 연결이 필요해요','connect')}
+    else if(e.off||!navigator.onLine)setSync('오프라인 · 연결되면 자동으로 올려요','warn');
+    else{lastErr=e.message;setSync('동기화 실패 · 잠시 후 다시 시도해요','warn');console.warn(e)}
+  }finally{
+    syncing=false;
+    if(curChanged&&!S.dirty){const n=S.notes.get(S.cur);if(!n||n.deleted)load(null);else if(n.html!==S.shown||n.title!==ti.value){const f=document.activeElement===ed;load(n);if(f)caretEnd()}}
+    renderAll();if(again){again=false;setTimeout(sync,400)}}}
+async function connect(){
+  try{await getToken(true);connected=true;await kvSet('connected',true);sync()}
+  catch(e){setSync(e.why==='noclient'?'설정 필요: config.js에 클라이언트 ID가 없어요':e.why==='gis'?'구글 로그인 창을 불러오지 못했어요':'연결하지 못했어요. 다시 눌러 주세요','connect')}}
+
+/* ---------- 사이드바 ---------- */
+const live=()=>[...S.notes.values()].filter(n=>!n.deleted);
+const counts=()=>{const c={all:0,star:0};for(const n of live()){c.all++;if(n.star)c.star++;if(n.book)c[n.book]=(c[n.book]||0)+1}return c};
+const booksSorted=()=>[...S.books.values()].filter(b=>!b.deleted).sort((a,b)=>(a.order||0)-(b.order||0)||a.name.localeCompare(b.name,'ko'));
+function renderSide(){const c=counts();const r=(k,ic,nm)=>`<button class="row${S.filter===k?' on':''}" data-f="${k}"><svg class="i"><use href="#${ic}"/></svg><span class="nm">${nm}</span><span class="ct">${c[k]||0}</span></button>`;
+  $('nav').innerHTML=r('all','i-all','모든 노트')+r('star','i-star','즐겨찾기')+
+  `<div class="sec">노트북<button class="ib" id="addBook" aria-label="노트북 추가" style="width:34px;height:34px;color:var(--acc)"><svg class="i"><use href="#i-plus"/></svg></button></div>`+
+  (booksSorted().map(b=>`<div class="bk"><button class="row${S.filter===b.id?' on':''}" data-f="${esc(b.id)}"><span class="chip" style="background:${bookColor(b)}"></span><span class="nm">${esc(b.name)}</span><span class="ct">${c[b.id]||0}</span></button><button class="ib" data-eb="${esc(b.id)}" aria-label="노트북 편집"><svg class="i"><use href="#i-more"/></svg></button></div>`).join('')||'<div style="padding:6px 10px;font-size:14px;color:var(--mute)">+ 를 눌러 노트북을 만드세요</div>')}
+
+/* ---------- 노트 목록 ---------- */
+function visible(){const q=S.q.trim().toLowerCase();return live().filter(n=>(S.filter==='all'||(S.filter==='star'?n.star:n.book===S.filter))&&(!q||(n.title||'').toLowerCase().includes(q)||(n.text||'').toLowerCase().includes(q)))
+  .sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||(b.updated||0)-(a.updated||0))}
+function renderList(){const f=S.filter,bk=S.books.get(f);$('lt').textContent=f==='all'?'모든 노트':f==='star'?'즐겨찾기':(bk&&!bk.deleted?bk.name:'노트북');
+  const v=visible();
+  $('notes').innerHTML=v.length?v.map(n=>{const b=S.books.get(n.book),im=firstImg(n.html);
+    return `<button class="it${n.id===S.cur?' on':''}" data-id="${esc(n.id)}">${im?`<img class="th" data-k="${im}" alt="">`:''}<div class="t">${n.pin?'<svg class="i"><use href="#i-pin"/></svg>':''}<span>${esc(n.title||'제목 없음')}</span></div><div class="p">${esc((n.text||'').slice(0,140))||'&nbsp;'}</div><div class="d">${b&&!b.deleted?`<i style="background:${bookColor(b)}"></i>${esc(b.name)} · `:''}${esc(fmt(n.updated))}</div></button>`}).join('')
+   :`<div class="empty">${S.q?'검색 결과가 없어요':'노트가 없어요.<br>+ 버튼으로 새 노트를 만드세요.'}</div>`;
+  for(const im of $('notes').querySelectorAll('img[data-k]')){const u=urlC.get(im.dataset.k);if(u)im.src=u}
+  hydrate($('notes'))}
+function renderBookSel(){const n=S.notes.get(S.cur);$('bookSel').innerHTML='<option value="">노트북 없음</option>'+booksSorted().map(b=>`<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');$('bookSel').value=n&&n.book&&S.books.has(n.book)&&!S.books.get(n.book).deleted?n.book:''}
+function renderBlank(){const n=S.notes.get(S.cur);$('blank').style.display=n&&!n.deleted?'none':'grid';
+  $('blankIn').innerHTML=connected?'<b>노트를 고르거나 새로 만드세요</b>PC와 휴대폰에서 같은 메모가 보입니다.'
+    :'<b>구글 드라이브에 연결하세요</b>연결하면 PC와 휴대폰이 같은 메모를 씁니다.<br>연결 전에 쓴 메모도 함께 올라가요.<br><button class="go" id="connect2">구글 드라이브 연결</button>'}
+function renderFoot(){$('foot').innerHTML=IS_APP?'메모는 구글 드라이브의 <b>내 메모</b> 폴더에 저장돼요':`메모는 구글 드라이브의 <b>내 메모</b> 폴더에 저장돼요.<br><a href="${APK}">안드로이드 앱 받기</a>`}
+function renderAll(){renderSide();renderList();renderBookSel();renderTools();renderBlank()}
+
+/* ---------- 편집기 ---------- */
+function renderTools(){const n=S.notes.get(S.cur);if(!n)return;
+  $('starB').classList.toggle('on',!!n.star);$('pinB').classList.toggle('on',!!n.pin);
+  $('meta').textContent='만든 날 '+fmt(n.created)+' · 고친 날 '+fmt(n.updated)}
+function caretEnd(){ed.focus();const r=document.createRange();r.selectNodeContents(ed);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r)}
+function load(n){S.cur=n?n.id:null;S.dirty=false;clearTimeout(timer);if(!n){renderAll();return}
+  ti.value=n.title||'';ed.innerHTML=clean(n.html);hydrate(ed);S.shown=n.html||'';saved=null;status(n.dirty?'저장됨 · 올릴 차례':'저장됨');renderAll()}
+function open(id){flush();load(S.notes.get(id));go('edit');$('pg').scrollTop=0}
+function touch(){if(!S.cur)return;S.dirty=true;status('입력 중…');clearTimeout(timer);timer=setTimeout(flush,700)}
+function flush(){clearTimeout(timer);if(!S.dirty||!S.cur)return;const n=S.notes.get(S.cur);if(!n)return;S.dirty=false;
+  const html=clean(ed.innerHTML);
+  Object.assign(n,{title:ti.value.trim(),html,text:ed.innerText.replace(/\s+/g,' ').trim().slice(0,3000),updated:Date.now(),dirty:true});
+  S.shown=html;dbPut('notes',n).then(()=>status('저장됨'),()=>status('저장 실패'));renderList();renderTools();queueSync()}
+function newNote(){flush();const t=Date.now(),bk=S.books.get(S.filter),book=bk&&!bk.deleted?bk.id:'';
+  const n={id:nid(),title:dTitle(),html:'',text:'',book,star:S.filter==='star',pin:false,created:t,updated:t,dirty:true};
+  S.notes.set(n.id,n);dbPut('notes',n);S.q='';$('q').value='';load(n);go('edit');queueSync();setTimeout(()=>ed.focus(),60);return n}
+function setField(k,v){const n=S.notes.get(S.cur);if(!n)return;flush();n[k]=v;n.updated=Date.now();n.dirty=true;dbPut('notes',n);renderAll();queueSync()}
+
+/* ---------- 이미지 넣기 ---------- */
+document.addEventListener('selectionchange',()=>{const s=getSelection();if(s.rangeCount&&ed.contains(s.anchorNode))saved=s.getRangeAt(0).cloneRange()});
+function shrink(f,max,q){return new Promise(res=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{URL.revokeObjectURL(u);
+  const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);c.toBlob(b=>res(b||f),'image/jpeg',q)};im.onerror=()=>{URL.revokeObjectURL(u);res(f)};im.src=u})}
+function insertImg(key,url){const img=document.createElement('img');img.dataset.img=key;img.src=url;img.alt='';
+  let r=saved&&ed.contains(saved.startContainer)?saved:null;
+  if(!r){r=document.createRange();r.selectNodeContents(ed);r.collapse(false)}
+  r.deleteContents();const br=document.createElement('br');r.insertNode(br);r.insertNode(img);
+  const nr=document.createRange();nr.setStartAfter(br);nr.collapse(true);const s=getSelection();s.removeAllRanges();s.addRange(nr);saved=nr.cloneRange();touch()}
+async function addImages(files){if(!S.cur)newNote();
+  for(const f of files){if(!/^image\//.test(f.type))continue;
+    try{const small=/^image\/(png|jpeg|webp|gif)$/.test(f.type)&&f.size<1.5e6;const b=small?f:await shrink(f,2000,.85);
+      const key=nid().replace(/[^a-z0-9]/g,'');await dbPut('imgs',{key,blob:b,pending:true});
+      const u=URL.createObjectURL(b);urlC.set(key,u);insertImg(key,u)}catch(e){toast('이미지를 넣지 못했어요',3000)}}}
+
+/* ---------- 대화상자 ---------- */
+function dialog({title,text='',input,val='',color,ok='확인',red,delBtn}){return new Promise(res=>{
+  let col=color;const d=$('dlg');
+  d.innerHTML=`<h2>${esc(title)}</h2>${text?`<p>${esc(text)}</p>`:''}${input?`<input id="dIn" maxlength="40" value="${esc(val)}" placeholder="${esc(input)}">`:''}${color?`<div class="cols">${COLORS.map(c=>`<button data-c="${c}" style="background:${c}" class="${c===col?'on':''}" aria-label="색"></button>`).join('')}</div>`:''}<div class="acts">${delBtn?'<button class="dl" data-a="del">삭제</button>':''}<button class="no" data-a="no">취소</button><button class="ok${red?' red':''}" data-a="ok">${esc(ok)}</button></div>`;
+  $('ov').classList.add('show');const inp=$('dIn');if(inp){inp.focus();inp.select()}else d.querySelector('[data-a=ok]').focus();
+  const done=v=>{$('ov').classList.remove('show');d.onclick=null;d.onkeydown=null;dialog.close=null;res(v)};dialog.close=()=>done(null);
+  d.onclick=e=>{const c=e.target.closest('[data-c]');if(c){col=c.dataset.c;d.querySelectorAll('.cols button').forEach(b=>b.classList.toggle('on',b===c));return}
+    const a=e.target.closest('[data-a]')?.dataset.a;if(a==='no')done(null);if(a==='del')done({del:1});if(a==='ok'){if(inp&&!inp.value.trim()){inp.focus();return}done({v:inp?inp.value.trim():1,c:col})}};
+  d.onkeydown=e=>{if(e.key==='Enter'&&e.target===inp)d.querySelector('[data-a=ok]').click();if(e.key==='Escape')done(null)}})}
+
+/* ---------- 화면 이동 (휴대폰) ---------- */
+function go(v){document.body.dataset.view=v}
+window.memoBack=()=>{
+  if(dialog.close){dialog.close();return true}
+  if($('vw').classList.contains('show')){$('vw').classList.remove('show');return true}
+  const v=document.body.dataset.view;if(v==='edit'||v==='side'){flush();go('list');return true}return false};
+window.memoPause=()=>{flush();if(connected)sync()};
+window.memoResume=()=>{if(connected)sync()};
+
+/* ---------- 이벤트 ---------- */
+async function saveBook(b){b.updated=Date.now();S.books.set(b.id,b);await dbPut('books',b);await kvSet('booksDirty',true);renderAll();queueSync()}
+$('newSide').onclick=()=>newNote();$('newList').onclick=()=>newNote();
+$('toSide').onclick=()=>go('side');$('toList').onclick=()=>{flush();go('list')};
+document.addEventListener('click',e=>{if(e.target.closest('#connect,#connect2'))connect();
+  if(document.body.dataset.view==='side'&&!e.target.closest('.side')&&!e.target.closest('#toSide')&&!e.target.closest('.ov'))go('list')});
+$('syncB').onclick=()=>sync();
+$('nav').onclick=async e=>{
+  if(e.target.closest('#addBook')){const r=await dialog({title:'새 노트북',input:'노트북 이름',color:COLORS[booksSorted().length%COLORS.length],ok:'만들기'});
+    if(r){const b={id:nid(),name:r.v,color:r.c,order:Date.now()};S.filter=b.id;go('list');await saveBook(b)}return}
+  const eb=e.target.closest('[data-eb]');if(eb){const b=S.books.get(eb.dataset.eb);if(!b)return;
+    const r=await dialog({title:'노트북 편집',input:'노트북 이름',val:b.name,color:bookColor(b),ok:'저장',delBtn:1});if(!r)return;
+    if(r.del){const k=await dialog({title:`'${b.name}' 노트북을 지울까요?`,text:'안의 노트는 지워지지 않고 "노트북 없음"으로 옮겨져요.',ok:'노트북 삭제',red:1});if(!k)return;
+      flush();if(S.filter===b.id)S.filter='all';
+      for(const n of live())if(n.book===b.id){n.book='';n.updated=Date.now();n.dirty=true;dbPut('notes',n)}
+      b.deleted=true;await saveBook(b);return}
+    Object.assign(b,{name:r.v,color:r.c});await saveBook(b);return}
+  const f=e.target.closest('[data-f]');if(f){S.filter=f.dataset.f;renderAll();go('list')}};
+$('notes').onclick=e=>{const it=e.target.closest('[data-id]');if(it)open(it.dataset.id)};
+$('q').oninput=e=>{S.q=e.target.value;renderList()};
+ti.oninput=touch;ti.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ed.focus()}};
+ed.oninput=touch;
+ed.addEventListener('paste',e=>{const fs=[...(e.clipboardData?.files||[])].filter(f=>/^image\//.test(f.type));e.preventDefault();
+  if(fs.length){addImages(fs);return}const t=e.clipboardData.getData('text/plain');if(t)document.execCommand('insertText',false,t)});
+ed.addEventListener('click',e=>{if(e.target.tagName==='IMG'&&e.target.src){viewImg=e.target;$('vimg').src=e.target.src;$('vw').classList.add('show')}});
+$('vclose').onclick=()=>$('vw').classList.remove('show');
+$('vw').onclick=e=>{if(e.target===$('vw'))$('vw').classList.remove('show')};
+$('vdel').onclick=()=>{if(viewImg){viewImg.remove();viewImg=null;touch()}$('vw').classList.remove('show')};
+const edBox=$('ed');
+edBox.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();edBox.classList.add('dragging')}});
+edBox.addEventListener('dragleave',e=>{if(!edBox.contains(e.relatedTarget))edBox.classList.remove('dragging')});
+edBox.addEventListener('drop',e=>{edBox.classList.remove('dragging');const fs=[...e.dataTransfer.files];if(!fs.length)return;e.preventDefault();
+  const p=document.caretRangeFromPoint&&document.caretRangeFromPoint(e.clientX,e.clientY);if(p&&ed.contains(p.startContainer))saved=p;addImages(fs)});
+$('tb').addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault()});
+$('tb').onclick=e=>{const b=e.target.closest('[data-c]');if(!b||!S.cur)return;const c=b.dataset.c;
+  if(c==='img'){$('file').click();return}
+  if(saved&&document.activeElement!==ed){ed.focus();const s=getSelection();s.removeAllRanges();s.addRange(saved)}
+  if(c==='h2'){const cur=String(document.queryCommandValue('formatBlock')).toLowerCase();document.execCommand('formatBlock',false,cur==='h2'?'div':'h2')}
+  else document.execCommand(c);touch()};
+$('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)addImages(fs)};
+$('starB').onclick=()=>{const n=S.notes.get(S.cur);if(n)setField('star',!n.star)};
+$('pinB').onclick=()=>{const n=S.notes.get(S.cur);if(n)setField('pin',!n.pin)};
+$('bookSel').onchange=e=>setField('book',e.target.value);
+$('delB').onclick=async()=>{const n=S.notes.get(S.cur);if(!n)return;
+  const r=await dialog({title:'이 노트를 지울까요?',text:`'${n.title||'제목 없음'}' — 구글 드라이브 휴지통으로 옮겨져요.`,ok:'삭제',red:1});if(!r)return;
+  clearTimeout(timer);S.dirty=false;
+  if(!n.fileId){S.notes.delete(n.id);dbDel('notes',n.id)}else{n.deleted=true;n.dirty=true;dbPut('notes',n);queueSync()}
+  load(null);go('list')};
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();flush();if(connected)sync()}
+  if(e.key==='Escape')$('vw').classList.remove('show')});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){flush();if(connected)sync()}else if(connected)sync()});
+addEventListener('pagehide',flush);
+addEventListener('online',()=>{if(connected)sync()});
+
+/* ---------- 시작 ---------- */
+(async()=>{
+  try{idb=await openDB()}catch(e){idb=null;toast('이 브라우저에서는 저장할 수 없어요',4000)}
+  for(const n of await dbAll('notes'))S.notes.set(n.id,n);
+  for(const b of await dbAll('books'))S.books.set(b.id,b);
+  connected=!!await kvGet('connected');
+  renderFoot();
+  if(!IS_APP){const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;document.head.appendChild(s)}
+  if(matchMedia('(min-width:701px)').matches){const v=visible();if(v[0])load(v[0])}
+  renderAll();
+  if(!connected)setSync('구글 드라이브에 연결하면 PC·휴대폰이 같은 메모를 써요','connect');
+  else if(IS_APP||sessionTok())sync();
+  else setSync('구글 드라이브 다시 연결이 필요해요','connect');
+  setInterval(()=>{if(!document.hidden&&connected&&(IS_APP||(tok&&Date.now()<tokExp)))sync()},60000);
+})();
+}
+</script>
+</body></html>

@@ -30,3 +30,20 @@ Releases의 **latest**에 `AppGroup.apk`로 올립니다.
 
 설치 파일: https://github.com/hongchy9-crypto/AppGroup/releases/download/photosort-latest/PhotoSort.apk
 (`photosort/` 아래가 바뀌면 `.github/workflows/photosort.yml`이 따로 빌드함. 서명키는 앱 그룹과 같음)
+
+---
+
+# 내 메모 (`memo/` 안드로이드 앱 + `memoweb/` PC 웹페이지)
+
+UpNote처럼 노트북별로 메모를 쓰고, 구글 드라이브로 PC와 휴대폰이 같은 메모를 쓰는 메모장.
+
+- 노트북(색·이름), 모든 노트 / 즐겨찾기 / 상단 고정 / 검색
+- 서식(굵게·기울임·밑줄·취소선·제목·목록), 이미지 첨부·붙여넣기·끌어놓기
+- 이 기기에 먼저 저장 → 구글 드라이브 `내 메모` 폴더로 동기화 (인터넷이 없어도 쓰고, 연결되면 올림)
+- 두 기기에서 같은 노트를 동시에 고치면 한쪽을 `(충돌 사본)`으로 남김
+- 화면과 동기화 코드는 `memoweb/index.html` 하나 → 안드로이드 앱은 이것을 그대로 띄움
+- 드라이브 권한은 `drive.file` (이 앱이 만든 파일만 볼 수 있음)
+
+설치 파일: https://github.com/hongchy9-crypto/AppGroup/releases/download/memo-latest/Memo.apk
+PC: https://hongchy9-crypto.github.io/AppGroup/
+(`memo/`·`memoweb/`이 바뀌면 `memo.yml`이 APK를, `memoweb.yml`이 PC 웹페이지를 올림. PC 로그인용 클라이언트 ID는 `memoweb/config.js`)
