@@ -236,16 +236,24 @@ const kvGet=async k=>(await dbGet('kv',k))?.v;
 const kvSet=(k,v)=>dbPut('kv',{k,v});
 
 /* ---------- 구글 로그인 (안드로이드 앱: 휴대폰 계정 / PC: 구글 로그인 창) ---------- */
-let tok=null,tokExp=0,tokWait=null,tokDone=null,tc=null;
+let tok=null,tokExp=0,tokWait=null,tokDone=null;
 window.__memoToken=(t,e)=>{if(tokDone)tokDone(t,e)};
+const REDIRECT=location.origin+location.pathname.replace(/index\.html$/,'');
 function gisToken(interactive,done){
   if(!interactive)return done(null,'login');
   if(!CLIENT_ID)return done(null,'noclient');
-  if(!window.google?.accounts?.oauth2)return done(null,'gis');
-  if(!tc)tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{},error_callback:e=>tokDone&&tokDone(null,e?.type||'popup')});
-  tc.callback=r=>{if(r.access_token){const ms=((r.expires_in||3600)-120)*1000;try{sessionStorage.setItem('tok',JSON.stringify({t:r.access_token,e:Date.now()+ms}))}catch(e){}done(r.access_token,null,ms)}else done(null,r.error||'denied')};
-  tc.requestAccessToken({prompt:''})}
-function loadGis(){if(window.google&&window.google.accounts)return;const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onerror=()=>setSync('구글 로그인 스크립트를 불러오지 못했어요. 광고 차단 기능을 끄고 새로고침해 주세요','connect');document.head.appendChild(s)}
+  flush();
+  const st=Math.random().toString(36).slice(2);try{sessionStorage.setItem('oauthState',st)}catch(e){}
+  const q=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:REDIRECT,response_type:'token',scope:SCOPE,include_granted_scopes:'true',state:st,prompt:'select_account'});
+  location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q}
+/* 구글 로그인에서 돌아왔을 때 (#access_token=…) */
+function takeRedirect(){if(IS_APP||!location.hash||!/access_token=|error=/.test(location.hash))return null;
+  const h=new URLSearchParams(location.hash.slice(1));history.replaceState(null,'',REDIRECT);
+  let st='';try{st=sessionStorage.getItem('oauthState')||'';sessionStorage.removeItem('oauthState')}catch(e){}
+  if(h.get('error'))return {err:h.get('error')};
+  if(!h.get('access_token')||h.get('state')!==st)return {err:'state'};
+  const ms=((+h.get('expires_in')||3600)-120)*1000;tok=h.get('access_token');tokExp=Date.now()+ms;
+  try{sessionStorage.setItem('tok',JSON.stringify({t:tok,e:tokExp}))}catch(e){}return {ok:1}}
 function sessionTok(){if(IS_APP)return null;try{const j=JSON.parse(sessionStorage.getItem('tok')||'null');if(j&&Date.now()<j.e)return j}catch(e){}return null}
 function getToken(interactive){
   if(tok&&Date.now()<tokExp)return Promise.resolve(tok);
@@ -361,7 +369,6 @@ async function connect(){
       :/closed/.test(w)?'로그인 창이 닫혔어요. 다시 눌러 주세요'
       :/access_denied|denied/.test(w)?'드라이브 사용을 허락하지 않았어요. 다시 눌러 허락해 주세요'
       :'연결하지 못했어요 ('+w+'). 다시 눌러 주세요';
-    if(w==='gis'&&!IS_APP)loadGis();
     setSync(m,'connect');toast(m,5000)}}
 
 /* ---------- 사이드바 ---------- */
@@ -503,8 +510,10 @@ addEventListener('online',()=>{if(connected)sync()});
   for(const n of await dbAll('notes'))S.notes.set(n.id,n);
   for(const b of await dbAll('books'))S.books.set(b.id,b);
   connected=!!await kvGet('connected');
+  const back=takeRedirect();
+  if(back&&back.ok){connected=true;await kvSet('connected',true)}
+  if(back&&back.err)toast(back.err==='access_denied'?'드라이브 사용을 허락하지 않았어요. 다시 눌러 허락해 주세요':'연결하지 못했어요 ('+back.err+'). 다시 눌러 주세요',5000);
   renderFoot();
-  if(!IS_APP)loadGis();
   if(matchMedia('(min-width:701px)').matches){const v=visible();if(v[0])load(v[0])}
   renderAll();
   if(!connected)setSync('구글 드라이브에 연결하면 PC·휴대폰이 같은 메모를 써요','connect');
