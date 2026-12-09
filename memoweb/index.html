@@ -245,6 +245,7 @@ function gisToken(interactive,done){
   if(!tc)tc=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,callback:()=>{},error_callback:e=>tokDone&&tokDone(null,e?.type||'popup')});
   tc.callback=r=>{if(r.access_token){const ms=((r.expires_in||3600)-120)*1000;try{sessionStorage.setItem('tok',JSON.stringify({t:r.access_token,e:Date.now()+ms}))}catch(e){}done(r.access_token,null,ms)}else done(null,r.error||'denied')};
   tc.requestAccessToken({prompt:''})}
+function loadGis(){if(window.google&&window.google.accounts)return;const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onerror=()=>setSync('구글 로그인 스크립트를 불러오지 못했어요. 광고 차단 기능을 끄고 새로고침해 주세요','connect');document.head.appendChild(s)}
 function sessionTok(){if(IS_APP)return null;try{const j=JSON.parse(sessionStorage.getItem('tok')||'null');if(j&&Date.now()<j.e)return j}catch(e){}return null}
 function getToken(interactive){
   if(tok&&Date.now()<tokExp)return Promise.resolve(tok);
@@ -353,7 +354,15 @@ async function sync(){
     renderAll();if(again){again=false;setTimeout(sync,400)}}}
 async function connect(){
   try{await getToken(true);connected=true;await kvSet('connected',true);sync()}
-  catch(e){setSync(e.why==='noclient'?'설정 필요: config.js에 클라이언트 ID가 없어요':e.why==='gis'?'구글 로그인 창을 불러오지 못했어요':'연결하지 못했어요. 다시 눌러 주세요','connect')}}
+  catch(e){const w=String(e.why||'');
+    const m=w==='noclient'?'설정 필요: config.js에 클라이언트 ID가 없어요'
+      :w==='gis'?'구글 로그인 준비 중이에요. 잠시 뒤 다시 눌러 주세요'
+      :/popup_failed|popup/.test(w)?'팝업이 막혔어요. 주소창 오른쪽에서 팝업을 허용한 뒤 다시 눌러 주세요'
+      :/closed/.test(w)?'로그인 창이 닫혔어요. 다시 눌러 주세요'
+      :/access_denied|denied/.test(w)?'드라이브 사용을 허락하지 않았어요. 다시 눌러 허락해 주세요'
+      :'연결하지 못했어요 ('+w+'). 다시 눌러 주세요';
+    if(w==='gis'&&!IS_APP)loadGis();
+    setSync(m,'connect');toast(m,5000)}}
 
 /* ---------- 사이드바 ---------- */
 const live=()=>[...S.notes.values()].filter(n=>!n.deleted);
@@ -495,7 +504,7 @@ addEventListener('online',()=>{if(connected)sync()});
   for(const b of await dbAll('books'))S.books.set(b.id,b);
   connected=!!await kvGet('connected');
   renderFoot();
-  if(!IS_APP){const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;document.head.appendChild(s)}
+  if(!IS_APP)loadGis();
   if(matchMedia('(min-width:701px)').matches){const v=visible();if(v[0])load(v[0])}
   renderAll();
   if(!connected)setSync('구글 드라이브에 연결하면 PC·휴대폰이 같은 메모를 써요','connect');
